@@ -1,0 +1,15 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+
+# Signing and secrets stay on this computer.
+Config/Local.xcconfig
+*.p8
+*.p12
+*.pem
+*.key
+*.cer
+*.mobileprovision
+.env*
