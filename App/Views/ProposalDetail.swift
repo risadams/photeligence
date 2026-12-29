@@ -2,19 +2,78 @@ import Albums
 import Faces
 import SwiftUI
 
+/// What the owner is choosing about a proposal, before they say yes.
+struct Draft {
+    var title: String
+    var leftOut: Set<String> = []
+    var addedIn: Set<String> = []
+
+    init(_ proposal: Proposal) { title = proposal.title }
+
+    func chosen(from proposal: Proposal) -> [String] {
+        proposal.sure.filter { !leftOut.contains($0) } + proposal.unsure.map(\.id).filter(addedIn.contains)
+    }
+
+    /// Empty only for a person nobody has named.
+    func name(for proposal: Proposal) -> String {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? proposal.title : trimmed
+    }
+}
+
+extension Proposal {
+    var isStranger: Bool { kind == .person && addsTo == nil }
+    var photoCount: String { "\(sure.count.formatted()) \(addsTo == nil ? "" : "new ")photo\(sure.count == 1 ? "" : "s")" }
+}
+
+extension LibraryModel {
+    /// The album this name already has, when a person is being named.
+    func sameAlbum(for proposal: Proposal, _ draft: Draft) -> Decision? { proposal.isStranger ? personAlbum(named: draft.title) : nil }
+
+    func approveLabel(for proposal: Proposal, _ draft: Draft) -> String {
+        let count = draft.chosen(from: proposal).count
+        let photos = "\(count.formatted()) photo\(count == 1 ? "" : "s")"
+        return proposal.addsTo == nil && sameAlbum(for: proposal, draft) == nil ? "Create album with \(photos)" : "Add \(photos)"
+    }
+}
+
+extension LibraryModel.Settled {
+    var message: String {
+        switch outcome {
+        case .created(let count): "Album created with \(count) photo\(count == 1 ? "" : "s"). If you use iCloud Photos, it will reach your other devices too."
+        case .added(let count): "Added \(count) photo\(count == 1 ? "" : "s") to the album."
+        case .dismissed where proposal.kind == .person && proposal.addsTo == nil: "Skipped. Photos wasn't touched. I'll ask again if they turn up in more photos."
+        case .dismissed: "Dismissed. Photos wasn't touched, and I won't suggest this one again."
+        case .forgotten: "They won't be grouped. What I'd measured about this face is deleted here, and your other devices delete theirs."
+        }
+    }
+
+    var undoLabel: String {
+        switch outcome {
+        case .created: "Undo, remove the album"
+        case .added: "Undo, take them out"
+        case .dismissed: "Bring it back"
+        case .forgotten: ""
+        }
+    }
+}
+
+#if os(iOS)
 struct ProposalDetail: View {
     var proposal: Proposal
 
     @Environment(LibraryModel.self) private var library
-    @State private var title = ""
-    @State private var leftOut: Set<String> = []
-    @State private var addedIn: Set<String> = []
+    @State private var draft: Draft
     @State private var showsAll = false
     @State private var isWorking = false
 
-    private var chosen: [String] {
-        proposal.sure.filter { !leftOut.contains($0) } + proposal.unsure.map(\.id).filter(addedIn.contains)
+    init(proposal: Proposal) {
+        self.proposal = proposal
+        _draft = State(initialValue: Draft(proposal))
     }
+
+    private var chosen: [String] { draft.chosen(from: proposal) }
+    private var name: String { draft.name(for: proposal) }
     private var shown: [String] { showsAll ? proposal.sure : Array(proposal.sure.prefix(12)) }
 
     var body: some View {
@@ -24,20 +83,20 @@ struct ProposalDetail: View {
                     Text(proposal.kindName).font(.hand).foregroundStyle(proposal.tone).rotationEffect(.degrees(-1.5), anchor: .leading)
                     if let face = proposal.face { FaceImage(face: face).frame(width: 132, height: 132) }
                     if proposal.addsTo == nil {
-                        if isStranger { Text("Who's this?").font(.display) }
-                        TextField(isStranger ? "Their name" : "Album name", text: $title, axis: .vertical)
+                        if proposal.isStranger { Text("Who's this?").font(.display) }
+                        TextField(proposal.isStranger ? "Their name" : "Album name", text: $draft.title, axis: .vertical)
                             .font(.display).textFieldStyle(.plain).accessibilityIdentifier("title")
                     } else {
                         Text(proposal.title).font(.display)
                     }
                     Text(proposal.reason).foregroundStyle(Color.inkSoft)
-                    if isStranger, let guess = library.faces.guesses[proposal.id], guess != title {
+                    if proposal.isStranger, let guess = library.faces.guesses[proposal.id], guess != draft.title {
                         ViewThatFits(in: .horizontal) {
                             HStack(alignment: .firstTextBaseline, spacing: 14) { offer(guess) }
                             VStack(alignment: .leading, spacing: 0) { offer(guess) }
                         }
                     }
-                    if let same { Text("You already have an album called \(same.title). These photos will go in it. If this is someone else, use a different name.").font(.small).foregroundStyle(Color.inkSoft).accessibilityIdentifier("same name") }
+                    if let same = library.sameAlbum(for: proposal, draft) { Text("You already have an album called \(same.title). These photos will go in it. If this is someone else, use a different name.").font(.small).foregroundStyle(Color.inkSoft).accessibilityIdentifier("same name") }
                 }
                 FlowRow { ForEach(proposal.tags, id: \.self) { TagLabel(text: $0, tone: proposal.tone) } }
 
@@ -48,11 +107,7 @@ struct ProposalDetail: View {
                         Button(showsAll ? "Show fewer" : "Show all \(proposal.sure.count)") { showsAll.toggle() }.buttonStyle(.quiet)
                     }
                 }
-                #if os(macOS)
-                Text("Click a photo to leave it out.").font(.small).foregroundStyle(Color.inkMute)
-                #else
                 Text("Tap a photo to leave it out.").font(.small).foregroundStyle(Color.inkMute)
-                #endif
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 200), spacing: 8)], spacing: 8) {
                     ForEach(Array(shown.enumerated()), id: \.element) { index, id in tile(id, index) }
                 }
@@ -64,12 +119,12 @@ struct ProposalDetail: View {
                             AssetImage(id: doubt.id, points: 80).frame(width: 80, height: 60).clipShape(.rect(cornerRadius: 6))
                             Text(doubt.reason).font(.small).foregroundStyle(Color.inkSoft)
                             Spacer(minLength: 0)
-                            Button(addedIn.contains(doubt.id) ? "Take it out" : "Add it") { addedIn.formSymmetricDifference([doubt.id]) }
+                            Button(draft.addedIn.contains(doubt.id) ? "Take it out" : "Add it") { draft.addedIn.formSymmetricDifference([doubt.id]) }
                                 .buttonStyle(.quiet)
                         }
                     }
                 }
-                if isStranger {
+                if proposal.isStranger {
                     VStack(alignment: .leading, spacing: 0) {
                         Button("Don't group this person") { act { await library.forget(proposal) } }.buttonStyle(.quiet).accessibilityIdentifier("forget")
                         Text("Deletes what I've measured about this face, on all your devices. That can't be undone. With nothing left to recognise them by, I may ask again if they turn up in \(People.fewestPhotos) new photos.").font(.small).foregroundStyle(Color.inkMute)
@@ -92,33 +147,19 @@ struct ProposalDetail: View {
             .background(Color.paperWarm.ignoresSafeArea())
             .overlay(alignment: .top) { Color.paperEdge.frame(height: 1) }
         }
-        .onAppear { if title.isEmpty { title = proposal.title } }
     }
 
     @ViewBuilder private func offer(_ name: String) -> some View {
         Text("Looks like \(name) in your Contacts.").accessibilityIdentifier("guess")
-        Button("Use this name") { title = name }.buttonStyle(.quiet).accessibilityIdentifier("use guess")
+        Button("Use this name") { draft.title = name }.buttonStyle(.quiet).accessibilityIdentifier("use guess")
     }
 
     @ViewBuilder private var choices: some View {
-        Button(isStranger ? "I don't know them" : "Not this one") { act { await library.dismiss(proposal) } }.buttonStyle(.quiet).accessibilityIdentifier("dismiss")
-        Button(approveLabel) { act { await library.approve(proposal, title: name, ids: chosen) } }
+        Button(proposal.isStranger ? "I don't know them" : "Not this one") { act { await library.dismiss(proposal) } }.buttonStyle(.quiet).accessibilityIdentifier("dismiss")
+        Button(library.approveLabel(for: proposal, draft)) { act { await library.approve(proposal, title: name, ids: chosen) } }
             .buttonStyle(.primary)
-            .disabled(chosen.isEmpty || (isStranger && name.isEmpty))
+            .disabled(chosen.isEmpty || name.isEmpty)
             .accessibilityIdentifier("approve")
-    }
-
-    private var isStranger: Bool { proposal.kind == .person && proposal.addsTo == nil }
-    private var same: Decision? { isStranger ? library.personAlbum(named: title) : nil }
-
-    private var name: String {
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? proposal.title : trimmed
-    }
-
-    private var approveLabel: String {
-        let photos = "\(chosen.count) photo\(chosen.count == 1 ? "" : "s")"
-        return proposal.addsTo == nil && same == nil ? "Create album with \(photos)" : "Add \(photos)"
     }
 
     /// Two quick taps mustn't make two albums.
@@ -132,8 +173,8 @@ struct ProposalDetail: View {
     }
 
     private func tile(_ id: String, _ index: Int) -> some View {
-        let isOut = leftOut.contains(id)
-        return Button { leftOut.formSymmetricDifference([id]) } label: {
+        let isOut = draft.leftOut.contains(id)
+        return Button { draft.leftOut.formSymmetricDifference([id]) } label: {
             AssetImage(id: id, points: 200)
                 .aspectRatio(4 / 3, contentMode: .fill)
                 .opacity(isOut ? 0.25 : 1)
@@ -157,8 +198,8 @@ struct SettledDetail: View {
         Page {
             if item.wentIn, !item.ids.isEmpty { InkedPrints(ids: item.ids) }
             Text(item.proposal.shownTitle).font(.display)
-            Text(message).foregroundStyle(Color.inkSoft).accessibilityIdentifier("outcome")
-            if item.outcome != .forgotten { Button(undoLabel) {
+            Text(item.message).foregroundStyle(Color.inkSoft).accessibilityIdentifier("outcome")
+            if item.outcome != .forgotten { Button(item.undoLabel) {
                 isWorking = true
                 Task {
                     await library.undo(item)
@@ -166,25 +207,6 @@ struct SettledDetail: View {
                 }
             }
             .buttonStyle(.quiet).disabled(isWorking).accessibilityIdentifier("undo") }
-        }
-    }
-
-    private var message: String {
-        switch item.outcome {
-        case .created(let count): "Album created with \(count) photo\(count == 1 ? "" : "s"). If you use iCloud Photos, it will reach your other devices too."
-        case .added(let count): "Added \(count) photo\(count == 1 ? "" : "s") to the album."
-        case .dismissed where item.proposal.kind == .person && item.proposal.addsTo == nil: "Skipped. Photos wasn't touched. I'll ask again if they turn up in more photos."
-        case .dismissed: "Dismissed. Photos wasn't touched, and I won't suggest this one again."
-        case .forgotten: "They won't be grouped. What I'd measured about this face is deleted here, and your other devices delete theirs."
-        }
-    }
-
-    private var undoLabel: String {
-        switch item.outcome {
-        case .created: "Undo, remove the album"
-        case .added: "Undo, take them out"
-        case .dismissed: "Bring it back"
-        case .forgotten: ""
         }
     }
 }
@@ -215,3 +237,4 @@ struct FlowRow: Layout {
         }
     }
 }
+#endif

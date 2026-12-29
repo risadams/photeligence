@@ -6,13 +6,14 @@ import SwiftUI
 /// One face, cut out of its photo.
 struct FaceImage: View {
     var face: Proposal.Face
+    var isRound = true
     @Environment(LibraryModel.self) private var library
     @State private var image: Image?
 
     var body: some View {
         Color.paperDeep
             .overlay { if let image { image.resizable().scaledToFill() } }
-            .clipShape(.circle)
+            .clipShape(isRound ? AnyShape(.circle) : AnyShape(.rect))
             .accessibilityHidden(true)
             .task(id: face) { image = await Self.cut(face, download: library.downloads) }
     }
@@ -55,15 +56,38 @@ struct FaceProgress: View {
 
 struct PeopleView: View {
     @Environment(LibraryModel.self) private var library
-    @State private var isAsking = false
-    @State private var isDeleted = false
+
+    var body: some View {
+        Page(alignment: .top) {
+            Text("People").font(.display)
+            FaceSettings()
+            if !library.namedPeople.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("People you've named").font(.heading).accessibilityAddTraits(.isHeader)
+                    ForEach(library.namedPeople, id: \.proposal) { person in
+                        HStack {
+                            Text(person.title)
+                            Spacer()
+                            Text("\(person.added.count.formatted()) photos").font(.count).foregroundStyle(Color.inkMute)
+                        }
+                        Rule()
+                    }
+                }
+            }
+            FacePrivacy()
+        }
+    }
+}
+
+/// Turning matching and name suggestions on, and how it's going.
+struct FaceSettings: View {
+    @Environment(LibraryModel.self) private var library
 
     var body: some View {
         let faces = library.faces
-        Page(alignment: .top) {
-            Text("People").font(.display)
+        Group {
             VStack(alignment: .leading, spacing: 4) {
-                Toggle("Match faces", isOn: Binding(get: { faces.isOn }, set: { on in isDeleted = false; Task { await library.matchFaces(on) } }))
+                Toggle("Match faces", isOn: Binding(get: { faces.isOn }, set: { on in Task { await library.matchFaces(on) } }))
                     .font(.heading).frame(minHeight: 44).accessibilityIdentifier("match faces")
                 Text(explanation(faces)).foregroundStyle(Color.inkSoft)
             }
@@ -87,19 +111,29 @@ struct PeopleView: View {
                     }
                 }
             }
-            if !library.namedPeople.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("People you've named").font(.heading).accessibilityAddTraits(.isHeader)
-                    ForEach(library.namedPeople, id: \.proposal) { person in
-                        HStack {
-                            Text(person.title)
-                            Spacer()
-                            Text("\(person.added.count.formatted()) photos").font(.count).foregroundStyle(Color.inkMute)
-                        }
-                        Rule()
-                    }
-                }
-            }
+        }
+    }
+
+    private func explanation(_ faces: FaceModel) -> String {
+        if faces.isOn {
+            "Groups photos of the same person, so you name them once and get an album of them. Each device does its own matching."
+        } else if faces.hasData {
+            "Paused on all your devices, so no new faces get matched. Everything already matched stays, and matching picks up again when you turn this back on."
+        } else {
+            "Finds the people who turn up most and asks you who they are. It works by measuring faces, so it's off until you turn it on. Photos doesn't share its own People names with other apps."
+        }
+    }
+}
+
+/// What leaves the device, and how to delete what never does.
+struct FacePrivacy: View {
+    @Environment(LibraryModel.self) private var library
+    @State private var isAsking = false
+    @State private var isDeleted = false
+
+    var body: some View {
+        let faces = library.faces
+        Group {
             VStack(alignment: .leading, spacing: 4) {
                 Text("What's shared").font(.heading).accessibilityAddTraits(.isHeader)
                 Text("Names, albums, your other answers and these two settings sync through your iCloud. Face data never leaves the device that made it, and it's kept out of backups.")
@@ -126,15 +160,7 @@ struct PeopleView: View {
                 }
             }
         }
-    }
-
-    private func explanation(_ faces: FaceModel) -> String {
-        if faces.isOn {
-            "Groups photos of the same person, so you name them once and get an album of them. Each device does its own matching."
-        } else if faces.hasData {
-            "Paused on all your devices, so no new faces get matched. Everything already matched stays, and matching picks up again when you turn this back on."
-        } else {
-            "Finds the people who turn up most and asks you who they are. It works by measuring faces, so it's off until you turn it on. Photos doesn't share its own People names with other apps."
-        }
+        // Once matching is on again, "deleted" is out of date.
+        .onChange(of: faces.isOn) { _, on in if on { isDeleted = false } }
     }
 }

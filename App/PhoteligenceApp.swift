@@ -14,15 +14,34 @@ struct PhoteligenceApp: App {
                 .font(.text)
                 .foregroundStyle(Color.ink)
                 .tint(.rose)
-                .toggleStyle(.switch)
+                #if os(macOS)
+                .toggleStyle(WideSwitch())
+                #endif
         }
         .onChange(of: phase, initial: true) {
             if phase == .active { Task { await library.start() } }
             if phase == .background { Task { await library.share() } }
         }
         #if os(macOS)
-        .defaultSize(width: 1180, height: 800)
+        .defaultSize(width: 1340, height: 860)
         .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentMinSize)
+        .commands { CommandGroup(replacing: .appInfo) { AboutButton() } }
+        #endif
+
+        #if os(macOS)
+        Window("About Photeligence", id: "about") {
+            AboutView()
+                .environment(library)
+                .font(.text)
+                .foregroundStyle(Color.ink)
+                .tint(.rose)
+                .frame(width: 560, height: 640)
+                .background(Color.paper.ignoresSafeArea())
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+        .restorationBehavior(.disabled)
         #endif
     }
 }
@@ -44,6 +63,9 @@ struct RootView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #if os(macOS)
+        .frame(minWidth: 820, minHeight: 560)
+        #endif
         .background(Color.paper.ignoresSafeArea())
         .alert("Heads up", isPresented: Binding(get: { library.problem != nil }, set: { if !$0 { library.problem = nil } })) {
             Button("OK") {}
@@ -52,3 +74,22 @@ struct RootView: View {
         }
     }
 }
+
+#if os(macOS)
+/// A switch at the far edge of its row, as on an iPhone. The Mac's own sits right after its label, so a list of them looks ragged.
+struct WideSwitch: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 16) {
+            configuration.label
+            Spacer(minLength: 0)
+            Toggle(isOn: configuration.$isOn) { configuration.label }.labelsHidden().toggleStyle(.switch)
+        }
+    }
+}
+
+/// The credits have to be easy to find, and on a Mac this is where people look.
+private struct AboutButton: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View { Button("About Photeligence") { openWindow(id: "about") } }
+}
+#endif

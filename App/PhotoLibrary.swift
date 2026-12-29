@@ -82,6 +82,15 @@ enum PhotoLibrary {
         }
     }
 
+    /// An album's photos, oldest first.
+    static func photos(inAlbum album: String) -> [String] {
+        guard let collection = collection(album) else { return [] }
+        let options = PHFetchOptions()
+        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
+        let result = PHAsset.fetchAssets(in: collection, options: options)
+        return result.objects(at: IndexSet(integersIn: 0..<result.count)).map(\.localIdentifier)
+    }
+
     static func contents(ofAlbum album: String) -> Set<String> {
         guard let collection = collection(album) else { return [] }
         let result = PHAsset.fetchAssets(in: collection, options: nil)

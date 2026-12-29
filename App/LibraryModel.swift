@@ -40,11 +40,23 @@ final class LibraryModel {
         var id: String { proposal.id }
     }
 
+    /// An approved album that's still in Photos.
+    struct Made: Identifiable, Equatable, Sendable {
+        /// The album's ID in Photos.
+        var id: String
+        var title: String
+        var count: Int
+        var cover: String?
+        var date: Date
+    }
+
     private(set) var access = PhotoLibrary.access
     private(set) var readiness = PhotoReader.readiness
     private(set) var proposals: [Proposal] = []
     /// Dealt with since the app opened. Kept in view so each one can be undone.
     private(set) var settled: [Settled] = []
+    /// Newest first.
+    private(set) var made: [Made] = []
     private(set) var hasLooked = false
     private(set) var isReading = false
     private(set) var waitingForPower = false
@@ -68,7 +80,8 @@ final class LibraryModel {
     private var decisions: [Decision] = []
     private var decisionsLoaded = false
     private var readings: [String: SavedReading] = [:]
-    private var photos: [Photo] = []
+    private var photos: [Photo] = [] { didSet { taken = Dictionary(photos.map { ($0.id, $0.date) }, uniquingKeysWith: { first, _ in first }) } }
+    private(set) var taken: [String: Date] = [:]
     private var book: PlaceBook?
     private var engine: ReadingEngine?
     private var watcher: LibraryWatcher?
@@ -214,19 +227,23 @@ final class LibraryModel {
         do { try await faces.forgetWhoOthersForgot(decisions) } catch { problem = "Some face data couldn't be deleted. \(error.localizedDescription)" }
         guard round == suggestRound else { return }
         let (photos, readings, decisions, groups) = (photos, readings, decisions, faces.groups)
-        let found = await Task.detached(priority: .userInitiated) {
+        let (found, made) = await Task.detached(priority: .userInitiated) {
             let photos = photos.map { photo in
                 var photo = photo
                 photo.reading = readings[photo.id]?.reading
                 return photo
             }
             // Deleting an album in Photos is an answer too: don't keep offering to add to it.
+            var made: [Made] = []
             let standing = decisions.map { decision in
                 var decision = decision
                 if let album = decision.album {
                     if PhotoLibrary.albumExists(album) {
+                        let contents = PhotoLibrary.contents(ofAlbum: album)
+                        // The cover is one of the album's own photos, and the same one each time.
+                        if !decision.isUndone { made.append(Made(id: album, title: decision.title, count: contents.count, cover: contents.min(), date: decision.date)) }
                         // Whoever put a photo there, it doesn't need offering again.
-                        decision.offered.formUnion(PhotoLibrary.contents(ofAlbum: album))
+                        decision.offered.formUnion(contents)
                     } else {
                         decision.album = nil
                     }
@@ -240,10 +257,11 @@ final class LibraryModel {
                 strangers += 1
                 return strangers <= 5
             }
-            return Proposer.proposals(for: photos, people: people, decisions: standing)
+            return (Proposer.proposals(for: photos, people: people, decisions: standing), made.sorted { $0.date > $1.date })
         }.value
         guard round == suggestRound else { return }
         proposals = found
+        if made != self.made { self.made = made }
         guessNames()
     }
 

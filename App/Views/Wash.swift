@@ -67,6 +67,7 @@ struct Print<Picture: View>: View {
 /// Three photos from an album that was just made, on a patch of wash that starts out pale and inks in.
 struct InkedPrints: View {
     var ids: [String]
+    var width: CGFloat = 360
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isInked = false
 
@@ -81,13 +82,13 @@ struct InkedPrints: View {
                 GeometryReader { space in
                     let width = space.size.width
                     ForEach(Array(shown.enumerated()), id: \.element) { index, id in
-                        Print(tilt: [0.6, -1.4, 1.2][index]) { AssetImage(id: id, points: 200) }
+                        Print(tilt: [0.6, -1.4, 1.2][index]) { AssetImage(id: id, points: max(200, self.width * 0.45)) }
                             .frame(width: width * 0.4)
                             .position(spot(index, in: space.size))
                     }
                 }
             }
-            .frame(maxWidth: 360)
+            .frame(maxWidth: width)
             .accessibilityHidden(true)
             .onAppear { withAnimation(.easeInOut(duration: 1.2).delay(0.25)) { isInked = true } }
     }

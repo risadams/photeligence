@@ -39,6 +39,7 @@ extension Color {
 /// Sizes grow with the reader's text setting.
 extension Font {
     static let display = Font.custom("Fraunces", size: 36, relativeTo: .largeTitle)
+    static let title = Font.custom("Fraunces", size: 30, relativeTo: .title)
     static let heading = Font.custom("Fraunces", size: 20, relativeTo: .title3).weight(.medium)
     static let text = Font.custom("Fraunces", size: 17, relativeTo: .body)
     static let small = Font.custom("Fraunces", size: 15, relativeTo: .subheadline)

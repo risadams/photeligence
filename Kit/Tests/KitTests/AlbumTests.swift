@@ -226,3 +226,26 @@ private func doing(_ activity: Activity, _ name: String, days: Int, perDay: Int,
     try Data("nonsense".utf8).write(to: folder.appending(path: "decisions-v1.json"))
     #expect(throws: (any Error).self) { try store.load() }
 }
+
+@Test func splitsAlbumsIntoChapters() throws {
+    let calendar = Proposer.calendar
+    func at(_ year: Int, _ month: Int, _ day: Int, _ hour: Int) throws -> Date {
+        try #require(calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour)))
+    }
+    func album(_ kind: Proposal.Kind, _ ids: [String]) -> Proposal {
+        Proposal(id: "a", kind: kind, title: "", reason: "", tags: [], sure: ids, unsure: [], latest: .now)
+    }
+    let taken = try ["late": at(2025, 10, 10, 23), "early": at(2025, 10, 10, 8), "next": at(2025, 10, 11, 1), "march": at(2025, 3, 2, 12), "old": at(2023, 10, 11, 9)]
+
+    let trip = album(.trip, ["next", "late", "early", "undated"]).chapters(taken: taken)
+    #expect(trip.map(\.photos) == [["early", "late"], ["next"]], "Days in order, and a photo without a date is left out")
+    #expect(trip.allSatisfy { $0.length == .day })
+
+    let person = album(.person, ["late", "march", "old"]).chapters(taken: taken)
+    #expect(person.map(\.photos) == [["march", "late"], ["old"]], "Newest year first, and in order within it")
+
+    #expect(album(.place, ["march", "late"]).chapters(taken: taken).map(\.photos) == [["late"], ["march"]], "By month when it's all one year")
+    #expect(album(.holiday, ["late", "next"]).chapters(taken: taken).map(\.length) == [.day, .day])
+    #expect(album(.holiday, ["late", "old"]).chapters(taken: taken).map(\.length) == [.year, .year], "A holiday from several years")
+    #expect(album(.trip, []).chapters(taken: taken).isEmpty)
+}
