@@ -9,6 +9,7 @@ public actor Mailbox {
         var readings: Set<String> = []
         /// The date of the newest version shared, by proposal.
         var decisions: [String: Date] = [:]
+        var settings: Date?
     }
 
     /// Photos deleted before they reached this device never turn up. Stop looking after this long.
@@ -34,11 +35,14 @@ public actor Mailbox {
          decisions.filter { (ledger.decisions[$0.proposal] ?? .distantPast) < $0.date })
     }
 
+    public func isUnsent(_ settings: SharedSettings) -> Bool { settings.date > ledger.settings ?? .distantPast }
+
     /// Queues a parcel. `readings` are the local IDs that went into it.
     public func post(_ parcel: Parcel, readings: [String]) throws {
         try write(parcel, in: outbox)
         ledger.readings.formUnion(readings)
         for decision in parcel.decisions { ledger.decisions[decision.proposal] = decision.date }
+        if let settings = parcel.settings { ledger.settings = settings.date }
         try saveLedger()
     }
 
@@ -77,6 +81,7 @@ public actor Mailbox {
         for opened in parcels.map({ $0.open(local: delivery.local) }) {
             delivery.opened.readings += opened.readings
             delivery.opened.decisions += opened.decisions
+            if let new = opened.settings { delivery.opened.settings = delivery.opened.settings?.merged(with: new) ?? new }
         }
         return delivery
     }
@@ -87,6 +92,7 @@ public actor Mailbox {
         for decision in delivery.opened.decisions {
             ledger.decisions[decision.proposal] = max(decision.date, ledger.decisions[decision.proposal] ?? .distantPast)
         }
+        if let settings = delivery.opened.settings { ledger.settings = max(settings.date, ledger.settings ?? .distantPast) }
         try saveLedger()
         for parcel in delivery.parcels {
             if let rest = parcel.open(local: delivery.local).leftover, rest.date.timeIntervalSinceNow > -Self.patience {

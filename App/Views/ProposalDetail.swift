@@ -1,4 +1,5 @@
 import Albums
+import Faces
 import SwiftUI
 
 struct ProposalDetail: View {
@@ -21,13 +22,22 @@ struct ProposalDetail: View {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(proposal.kindName).font(.hand).foregroundStyle(proposal.tone).rotationEffect(.degrees(-1.5), anchor: .leading)
+                    if let face = proposal.face { FaceImage(face: face).frame(width: 132, height: 132) }
                     if proposal.addsTo == nil {
-                        TextField("Album name", text: $title, axis: .vertical)
+                        if isStranger { Text("Who's this?").font(.display) }
+                        TextField(isStranger ? "Their name" : "Album name", text: $title, axis: .vertical)
                             .font(.display).textFieldStyle(.plain).accessibilityIdentifier("title")
                     } else {
                         Text(proposal.title).font(.display)
                     }
                     Text(proposal.reason).foregroundStyle(Color.inkSoft)
+                    if isStranger, let guess = library.faces.guesses[proposal.id], guess != title {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .firstTextBaseline, spacing: 14) { offer(guess) }
+                            VStack(alignment: .leading, spacing: 0) { offer(guess) }
+                        }
+                    }
+                    if let same { Text("You already have an album called \(same.title). These photos will go in it. If this is someone else, use a different name.").font(.small).foregroundStyle(Color.inkSoft).accessibilityIdentifier("same name") }
                 }
                 FlowRow { ForEach(proposal.tags, id: \.self) { TagLabel(text: $0, tone: proposal.tone) } }
 
@@ -55,6 +65,12 @@ struct ProposalDetail: View {
                         }
                     }
                 }
+                if isStranger {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Button("Don't group this person") { act { await library.forget(proposal) } }.buttonStyle(.quiet).accessibilityIdentifier("forget")
+                        Text("Deletes what I've measured about this face, on all your devices. That can't be undone. With nothing left to recognise them by, I may ask again if they turn up in \(People.fewestPhotos) new photos.").font(.small).foregroundStyle(Color.inkMute)
+                    }
+                }
             }
             .frame(maxWidth: 820, alignment: .leading)
             .padding(20)
@@ -75,13 +91,21 @@ struct ProposalDetail: View {
         .onAppear { if title.isEmpty { title = proposal.title } }
     }
 
+    @ViewBuilder private func offer(_ name: String) -> some View {
+        Text("Looks like \(name) in your Contacts.").accessibilityIdentifier("guess")
+        Button("Use this name") { title = name }.buttonStyle(.quiet).accessibilityIdentifier("use guess")
+    }
+
     @ViewBuilder private var choices: some View {
-        Button("Not this one") { act { await library.dismiss(proposal) } }.buttonStyle(.quiet).accessibilityIdentifier("dismiss")
+        Button(isStranger ? "I don't know them" : "Not this one") { act { await library.dismiss(proposal) } }.buttonStyle(.quiet).accessibilityIdentifier("dismiss")
         Button(approveLabel) { act { await library.approve(proposal, title: name, ids: chosen) } }
             .buttonStyle(.primary)
-            .disabled(chosen.isEmpty)
+            .disabled(chosen.isEmpty || (isStranger && name.isEmpty))
             .accessibilityIdentifier("approve")
     }
+
+    private var isStranger: Bool { proposal.kind == .person && proposal.addsTo == nil }
+    private var same: Decision? { isStranger ? library.personAlbum(named: title) : nil }
 
     private var name: String {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -90,7 +114,7 @@ struct ProposalDetail: View {
 
     private var approveLabel: String {
         let photos = "\(chosen.count) photo\(chosen.count == 1 ? "" : "s")"
-        return proposal.addsTo == nil ? "Create album with \(photos)" : "Add \(photos)"
+        return proposal.addsTo == nil && same == nil ? "Create album with \(photos)" : "Add \(photos)"
     }
 
     /// Two quick taps mustn't make two albums.
@@ -127,16 +151,16 @@ struct SettledDetail: View {
 
     var body: some View {
         Page {
-            Text(item.proposal.title).font(.display)
+            Text(item.proposal.shownTitle).font(.display)
             Text(message).foregroundStyle(Color.inkSoft).accessibilityIdentifier("outcome")
-            Button(undoLabel) {
+            if item.outcome != .forgotten { Button(undoLabel) {
                 isWorking = true
                 Task {
                     await library.undo(item)
                     isWorking = false
                 }
             }
-            .buttonStyle(.quiet).disabled(isWorking).accessibilityIdentifier("undo")
+            .buttonStyle(.quiet).disabled(isWorking).accessibilityIdentifier("undo") }
         }
     }
 
@@ -144,7 +168,9 @@ struct SettledDetail: View {
         switch item.outcome {
         case .created(let count): "Album created with \(count) photo\(count == 1 ? "" : "s"). If you use iCloud Photos, it will reach your other devices too."
         case .added(let count): "Added \(count) photo\(count == 1 ? "" : "s") to the album."
+        case .dismissed where item.proposal.kind == .person && item.proposal.addsTo == nil: "Skipped. Photos wasn't touched. I'll ask again if they turn up in more photos."
         case .dismissed: "Dismissed. Photos wasn't touched, and I won't suggest this one again."
+        case .forgotten: "They won't be grouped. What I'd measured about this face is deleted here, and your other devices delete theirs."
         }
     }
 
@@ -153,6 +179,7 @@ struct SettledDetail: View {
         case .created: "Undo, remove the album"
         case .added: "Undo, take them out"
         case .dismissed: "Bring it back"
+        case .forgotten: ""
         }
     }
 }

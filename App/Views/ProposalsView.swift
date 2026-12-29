@@ -7,14 +7,16 @@ extension Proposal {
         case .trip: .sepia
         case .place: .teal
         case .holiday: .plum
+        case .person: .rose
         }
     }
 
     var kindName: String { addsTo == nil ? kind.rawValue : "more for an album" }
+    var shownTitle: String { title.isEmpty ? "Who's this?" : title }
 }
 
 struct ProposalsView: View {
-    enum Screen: Hashable { case proposal(String), reading, about }
+    enum Screen: Hashable { case proposal(String), reading, people, about }
 
     @Environment(LibraryModel.self) private var library
     @State private var screen: Screen?
@@ -41,6 +43,12 @@ struct ProposalsView: View {
                     ForEach(settled) { item in
                         NavigationLink(value: Screen.proposal(item.id)) { ProposalRow(proposal: item.proposal, outcome: item.outcome) }
                     }
+                    NavigationLink(value: Screen.people) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("People").font(.heading)
+                            Text(library.faces.isOn ? "Face matching is on" : "Face matching is off").font(.small).foregroundStyle(Color.inkMute)
+                        }
+                    }.accessibilityIdentifier("people")
                     NavigationLink(value: Screen.about) { Text("About and credits").font(.small).foregroundStyle(Color.inkMute) }
                 }
                 .listRowBackground(Color.clear)
@@ -55,6 +63,7 @@ struct ProposalsView: View {
                 switch screen {
                 case .proposal(let id): detail(id)
                 case .reading: ReadingView()
+                case .people: PeopleView()
                 case .about: AboutView()
                 case nil: Text("Pick a proposal to see what's in it.").foregroundStyle(Color.inkMute)
                 }
@@ -92,12 +101,16 @@ struct ProposalRow: View {
 
     var body: some View {
         HStack(spacing: 16) {
-            AssetImage(id: cover, points: 116)
-                .frame(width: 104, height: 80)
-                .clipShape(.rect(cornerRadius: 8))
-                .opacity(outcome == nil ? 1 : 0.45)
+            Group {
+                if let face = proposal.face {
+                    FaceImage(face: face).frame(width: 80, height: 80).frame(width: 104)
+                } else {
+                    AssetImage(id: cover, points: 116).frame(width: 104, height: 80).clipShape(.rect(cornerRadius: 8))
+                }
+            }
+            .opacity(outcome == nil ? 1 : 0.45)
             VStack(alignment: .leading, spacing: 2) {
-                Text(proposal.title).font(.heading)
+                Text(proposal.shownTitle).font(.heading)
                 Text(proposal.kindName).font(.hand).foregroundStyle(proposal.tone)
                 Text(note).font(.count).foregroundStyle(Color.inkMute)
             }
@@ -112,6 +125,7 @@ struct ProposalRow: View {
         switch outcome {
         case .created, .added: "in Photos"
         case .dismissed: "dismissed"
+        case .forgotten: "face data deleted"
         case nil: "\(proposal.sure.count) \(proposal.addsTo == nil ? "" : "new ")photo\(proposal.sure.count == 1 ? "" : "s")"
         }
     }

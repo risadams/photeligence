@@ -5,7 +5,11 @@ import PhotoReading
 /// A decision as it travels between devices. Photos and albums go by their iCloud IDs, because each
 /// device has its own local ones.
 public struct SharedDecision: Codable, Sendable, Equatable {
-    public enum State: String, Codable, Sendable { case approved, dismissed, undone }
+    public enum State: String, Codable, Sendable {
+        case approved, dismissed, undone
+        /// Not to be grouped. Each device deletes what it has measured of their face.
+        case forgotten
+    }
 
     public var proposal: String
     public var kind: Proposal.Kind
@@ -15,6 +19,36 @@ public struct SharedDecision: Codable, Sendable, Equatable {
     public var offered: [String]
     public var added: [String]
     public var date: Date
+}
+
+/// Choices that hold on every device.
+public struct SharedSettings: Codable, Sendable, Equatable {
+    public var matchFaces: Bool
+    /// Suggest names from Contacts. Each device needs its own permission for that.
+    public var suggestNames: Bool
+    /// Face data made before this must go. Devices that were offline do it when they reconnect.
+    public var facesDeleted: Date?
+    public var date: Date
+
+    public init(matchFaces: Bool, suggestNames: Bool = false, facesDeleted: Date?, date: Date = .now) {
+        self.matchFaces = matchFaces
+        self.suggestNames = suggestNames
+        self.facesDeleted = facesDeleted
+        self.date = date
+    }
+
+    /// The newest choice wins, but a delete always counts. If matching was turned on by a device that hadn't heard about
+    /// the delete, it goes off again: otherwise every face would be measured afresh straight after deleting them.
+    public func merged(with other: SharedSettings) -> SharedSettings {
+        var merged = other.date > date ? other : self
+        let deleted = [facesDeleted, other.facesDeleted].compactMap { $0 }.max()
+        if let deleted, merged.facesDeleted ?? .distantPast < deleted {
+            merged.facesDeleted = deleted
+            merged.matchFaces = false
+            merged.suggestNames = false
+        }
+        return merged
+    }
 }
 
 /// What one device sends the others. Never edited once made, so two devices can't overwrite each other.
@@ -28,6 +62,7 @@ public struct Parcel: Codable, Sendable, Equatable, Identifiable {
     /// These use iCloud photo IDs too.
     public var readings: [SavedReading] = []
     public var decisions: [SharedDecision] = []
+    public var settings: SharedSettings?
 
     /// - Parameter cloud: iCloud IDs by local ID, for photos and albums. Readings without one are left out.
     public init(device: String, readings: [SavedReading], decisions: [Decision], cloud: [String: String]) {
@@ -41,7 +76,7 @@ public struct Parcel: Codable, Sendable, Equatable, Identifiable {
         self.decisions = decisions.map { decision in
             SharedDecision(
                 proposal: decision.proposal, kind: decision.kind, title: decision.title,
-                state: decision.isUndone ? .undone : decision.album == nil ? .dismissed : .approved,
+                state: decision.isUndone ? .undone : decision.isForgotten ? .forgotten : decision.album == nil ? .dismissed : .approved,
                 album: decision.album.flatMap { cloud[$0] },
                 offered: decision.offered.compactMap { cloud[$0] }.sorted(), added: decision.added.compactMap { cloud[$0] }.sorted(),
                 date: decision.date)
@@ -56,6 +91,7 @@ public struct Parcel: Codable, Sendable, Equatable, Identifiable {
     public struct Opened: Sendable, Equatable {
         public var readings: [SavedReading] = []
         public var decisions: [Decision] = []
+        public var settings: SharedSettings?
         /// What mentions photos or albums that haven't reached this device yet. Open it again later.
         public var leftover: Parcel?
     }
@@ -66,6 +102,8 @@ public struct Parcel: Codable, Sendable, Equatable, Identifiable {
         var rest = self
         rest.readings = []
         rest.decisions = []
+        rest.settings = nil
+        opened.settings = settings
         for reading in readings {
             guard let ids = local[reading.id], !ids.isEmpty else {
                 rest.readings.append(reading)
@@ -85,6 +123,7 @@ public struct Parcel: Codable, Sendable, Equatable, Identifiable {
                 offered: Set(decision.offered.flatMap { local[$0] ?? [] }), added: Set(decision.added.flatMap { local[$0] ?? [] }),
                 date: decision.date)
             here.isUndone = decision.state == .undone
+            here.isForgotten = decision.state == .forgotten
             opened.decisions.append(here)
             let isWaiting = (decision.offered + decision.added).contains { local[$0] == nil } || (decision.state == .approved && here.album == nil)
             if isWaiting, decision.state != .undone { rest.decisions.append(decision) }

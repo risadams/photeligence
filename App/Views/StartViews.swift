@@ -61,6 +61,8 @@ struct UnsupportedView: View {
 
 /// One column of text, centred on big screens and scrolling when the text is large.
 struct Page<Content: View>: View {
+    /// Short messages sit in the middle. Anything that grows as it's used starts at the top.
+    var alignment = Alignment.center
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -69,7 +71,7 @@ struct Page<Content: View>: View {
                 VStack(alignment: .leading, spacing: 20) { content }
                     .frame(maxWidth: 520, alignment: .leading)
                     .padding(24)
-                    .frame(maxWidth: .infinity, minHeight: space.size.height)
+                    .frame(maxWidth: .infinity, minHeight: space.size.height, alignment: alignment)
             }
         }
     }

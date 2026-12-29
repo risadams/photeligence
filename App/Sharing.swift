@@ -70,12 +70,13 @@ final class SharingModel {
 
     // MARK: Sending
 
-    func send(readings: [String: SavedReading], decisions: [Decision]) async {
+    func send(readings: [String: SavedReading], decisions: [Decision], settings: SharedSettings) async {
         guard isOn, let courier, !isPosting else { return }
         isPosting = true
         defer { isPosting = false }
         let unsent = await mailbox.unsent(readings: readings, decisions: decisions)
-        guard !unsent.readings.isEmpty || !unsent.decisions.isEmpty else { return }
+        let newSettings = await mailbox.isUnsent(settings) ? settings : nil
+        guard !unsent.readings.isEmpty || !unsent.decisions.isEmpty || newSettings != nil else { return }
         let ids = Set(unsent.readings.map(\.id)).union(unsent.decisions.flatMap { $0.offered.union($0.added).union([$0.album].compactMap(\.self)) })
         let cloud = await Task.detached(priority: .utility) { PhotoLibrary.cloudIDs(for: Array(ids)) }.value
 
@@ -83,8 +84,10 @@ final class SharingModel {
         let decided = unsent.decisions.filter { $0.album == nil || cloud[$0.album!] != nil }
         let read = unsent.readings.filter { cloud[$0.id] != nil }
         do {
-            if !decided.isEmpty {
-                try await mailbox.post(Parcel(device: device, readings: [], decisions: decided, cloud: cloud), readings: [])
+            if !decided.isEmpty || newSettings != nil {
+                var parcel = Parcel(device: device, readings: [], decisions: decided, cloud: cloud)
+                parcel.settings = newSettings
+                try await mailbox.post(parcel, readings: [])
             }
             for start in stride(from: 0, to: read.count, by: 100) {
                 let some = Array(read[start..<min(start + 100, read.count)])

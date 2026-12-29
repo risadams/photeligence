@@ -8,6 +8,7 @@ let package = Package(
         .library(name: "PhotoReading", targets: ["PhotoReading"]),
         .library(name: "Albums", targets: ["Albums"]),
         .library(name: "Sharing", targets: ["Sharing"]),
+        .library(name: "Faces", targets: ["Faces"]),
     ],
     targets: [
         .target(
@@ -17,6 +18,7 @@ let package = Package(
             name: "Albums", dependencies: ["PhotoReading"],
             resources: [.copy("Resources/towns.bin"), .copy("Resources/parks.bin")]),
         .target(name: "Sharing", dependencies: ["Albums", "PhotoReading"]),
-        .testTarget(name: "KitTests", dependencies: ["PhotoReading", "Albums", "Sharing"]),
+        .target(name: "Faces", dependencies: ["Albums"], resources: [.copy("Resources/auraface.mlpackage")]),
+        .testTarget(name: "KitTests", dependencies: ["PhotoReading", "Albums", "Sharing", "Faces"]),
     ]
 )

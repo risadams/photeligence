@@ -213,8 +213,15 @@ public struct PhotoReader: Sendable {
     }
 
     /// Counts faces. Vision can find a face but has no request that says whose it is.
-    public func countFaces(_ image: CGImage) async -> Int {
-        (try? await DetectFaceRectanglesRequest().perform(on: image).count) ?? 0
+    public func countFaces(_ image: CGImage) async throws -> Int {
+        var request = DetectFaceRectanglesRequest()
+        #if targetEnvironment(simulator)
+        // The simulator can only run this on the CPU.
+        for (stage, devices) in request.supportedComputeStageDevices {
+            if let cpu = devices.first(where: { if case .cpu = $0 { true } else { false } }) { request.setComputeDevice(cpu, for: stage) }
+        }
+        #endif
+        return try await request.perform(on: image).count
     }
 }
 

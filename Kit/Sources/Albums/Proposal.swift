@@ -1,12 +1,29 @@
+import CoreGraphics
 import Foundation
 
 /// An album the app suggests. Nothing reaches Photos until the owner approves it.
 public struct Proposal: Identifiable, Sendable, Equatable {
-    public enum Kind: String, Codable, Sendable { case trip, place, holiday }
+    public enum Kind: String, Codable, Sendable { case trip, place, holiday, person }
 
     public struct Unsure: Identifiable, Sendable, Equatable {
         public var id: String
         public var reason: String
+
+        public init(id: String, reason: String) {
+            self.id = id
+            self.reason = reason
+        }
+    }
+
+    /// Where to find a face in a photo, in fractions from the top left.
+    public struct Face: Sendable, Equatable {
+        public var photo: String
+        public var box: CGRect
+
+        public init(photo: String, box: CGRect) {
+            self.photo = photo
+            self.box = box
+        }
     }
 
     public var id: String
@@ -20,6 +37,22 @@ public struct Proposal: Identifiable, Sendable, Equatable {
     public var latest: Date
     /// Set when these photos belong in an album the owner already approved.
     public var addsTo: Decision?
+    /// Only for people. Their title is empty until the owner says who they are.
+    public var face: Face?
+
+    public init(
+        id: String, kind: Kind, title: String, reason: String, tags: [String], sure: [String], unsure: [Unsure], latest: Date, addsTo: Decision? = nil
+    ) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+        self.reason = reason
+        self.tags = tags
+        self.sure = sure
+        self.unsure = unsure
+        self.latest = latest
+        self.addsTo = addsTo
+    }
 }
 
 /// What the owner decided about a proposal.
@@ -40,6 +73,13 @@ public struct Decision: Codable, Sendable, Equatable {
     public var isUndone: Bool {
         get { undone ?? false }
         set { undone = newValue ? true : nil }
+    }
+
+    /// The owner said not to group this person, so every device deletes what it has measured of their face.
+    private var forgotten: Bool?
+    public var isForgotten: Bool {
+        get { forgotten ?? false }
+        set { forgotten = newValue ? true : nil }
     }
 
     public init(proposal: String, kind: Proposal.Kind, title: String, album: String?, offered: Set<String>, added: Set<String>, date: Date = .now) {
@@ -80,21 +120,28 @@ public enum Proposer {
     }
 
     /// Everything worth suggesting now, given what the owner already decided.
-    public static func proposals(for photos: [Photo], decisions: [Decision] = [], calendar: Calendar = Self.calendar) -> [Proposal] {
+    /// - Parameter people: Made by the Faces module, when the owner has face matching on.
+    public static func proposals(for photos: [Photo], people: [Proposal] = [], decisions: [Decision] = [], calendar: Calendar = Self.calendar) -> [Proposal] {
         let sorted = photos.sorted { $0.date < $1.date }
         let homes = Homes(sorted, calendar: calendar)
         let trips = Trips.find(in: sorted, homes: homes, calendar: calendar)
         let places = Places.find(in: sorted, homes: homes, trips: trips, calendar: calendar)
         let holidays = Holidays.find(in: sorted, calendar: calendar)
-        return settle((trips + holidays).sorted { $0.latest > $1.latest } + places, decisions)
+        return settle((trips + holidays).sorted { $0.latest > $1.latest } + people + places, decisions)
     }
+
+    /// Someone the owner didn't know is worth asking about again after this many new photos.
+    public static let newPhotosToAskAgain = 10
 
     /// Hides what was turned down, and turns what was approved into "more for this album".
     static func settle(_ found: [Proposal], _ decisions: [Decision]) -> [Proposal] {
         let decisions = decisions.filter { !$0.isUndone }
         return found.compactMap { proposal in
             guard let decision = decisions.last(where: { $0.covers(proposal) }) else { return proposal }
-            guard decision.album != nil else { return nil }
+            guard decision.album != nil else {
+                let isBack = proposal.kind == .person && proposal.sure.count { !decision.offered.contains($0) } >= newPhotosToAskAgain
+                return isBack ? proposal : nil
+            }
             var more = proposal
             more.id = decision.proposal
             more.title = decision.title

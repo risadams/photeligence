@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		441400803B0A331E282556AE /* Faces in Frameworks */ = {isa = PBXBuildFile; productRef = C4BB313ACD6C993A93E253AD /* Faces */; };
 		60B97A4E2E9F83CA69A2115B /* PhotoReading in Frameworks */ = {isa = PBXBuildFile; productRef = 6D41F885D3162869D31EEA35 /* PhotoReading */; };
 		918B44B4B1BD457725B24EE1 /* Sharing in Frameworks */ = {isa = PBXBuildFile; productRef = 73D1BF88C546DC03794D36C2 /* Sharing */; };
 		C647E5197CB7EB244E3D60CD /* Albums in Frameworks */ = {isa = PBXBuildFile; productRef = DBDFAC6383B3DBC1F5BAA753 /* Albums */; };
@@ -23,9 +24,9 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		01A49DFA97DE022E076C0CBC /* Project.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Project.xcconfig; path = Config/Project.xcconfig; sourceTree = "<group>"; };
 		48C5C3173BBCF698E7F851C1 /* PhoteligenceUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PhoteligenceUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		92E5F39A7213865ABA2CA37A /* Photeligence.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Photeligence.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		01A49DFA97DE022E076C0CBC /* Project.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Project.xcconfig; path = Config/Project.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -56,6 +57,7 @@
 				60B97A4E2E9F83CA69A2115B /* PhotoReading in Frameworks */,
 				C647E5197CB7EB244E3D60CD /* Albums in Frameworks */,
 				918B44B4B1BD457725B24EE1 /* Sharing in Frameworks */,
+				441400803B0A331E282556AE /* Faces in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -68,7 +70,16 @@
 				9615F005BCD488AE8196E542 /* App */,
 				D8B7B11F97F5945A2F1DB6AC /* UITests */,
 				86024CAD1E83101D97359D73 /* Products */,
+				5856EF8730E3FFA70041B71B /* Recovered References */,
 			);
+			sourceTree = "<group>";
+		};
+		5856EF8730E3FFA70041B71B /* Recovered References */ = {
+			isa = PBXGroup;
+			children = (
+				01A49DFA97DE022E076C0CBC /* Project.xcconfig */,
+			);
+			name = "Recovered References";
 			sourceTree = "<group>";
 		};
 		86024CAD1E83101D97359D73 /* Products */ = {
@@ -124,6 +135,7 @@
 				6D41F885D3162869D31EEA35 /* PhotoReading */,
 				DBDFAC6383B3DBC1F5BAA753 /* Albums */,
 				73D1BF88C546DC03794D36C2 /* Sharing */,
+				C4BB313ACD6C993A93E253AD /* Faces */,
 			);
 			productName = Photeligence;
 			productReference = 92E5F39A7213865ABA2CA37A /* Photeligence.app */;
@@ -269,15 +281,16 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 01A49DFA97DE022E076C0CBC /* Project.xcconfig */;
 			buildSettings = {
+				CLOUD_CONTAINER = iCloud.dev.photeligence.Photeligence;
+				CODE_SIGN_ENTITLEMENTS = Config/iOS.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Config/macOS.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_HARDENED_RUNTIME = YES;
-				CLOUD_CONTAINER = iCloud.dev.photeligence.Photeligence;
-				CODE_SIGN_ENTITLEMENTS = Config/iOS.entitlements;
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Photeligence;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
+				INFOPLIST_KEY_NSContactsUsageDescription = "If you want name suggestions, Photeligence compares faces with your contact photos on this device. Contacts is never changed, and nothing in it is sent to us or anyone else.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Photeligence reads your photos on this device to suggest albums, and creates the ones you approve. Your photos aren't sent to us or anyone else.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -312,15 +325,16 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 01A49DFA97DE022E076C0CBC /* Project.xcconfig */;
 			buildSettings = {
+				CLOUD_CONTAINER = iCloud.dev.photeligence.Photeligence;
+				CODE_SIGN_ENTITLEMENTS = Config/iOS.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Config/macOS.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_HARDENED_RUNTIME = YES;
-				CLOUD_CONTAINER = iCloud.dev.photeligence.Photeligence;
-				CODE_SIGN_ENTITLEMENTS = Config/iOS.entitlements;
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Photeligence;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
+				INFOPLIST_KEY_NSContactsUsageDescription = "If you want name suggestions, Photeligence compares faces with your contact photos on this device. Contacts is never changed, and nothing in it is sent to us or anyone else.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Photeligence reads your photos on this device to suggest albums, and creates the ones you approve. Your photos aren't sent to us or anyone else.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -384,15 +398,20 @@
 			package = FFA044F5D18974A3264C23A5 /* XCLocalSwiftPackageReference "Kit" */;
 			productName = PhotoReading;
 		};
-		DBDFAC6383B3DBC1F5BAA753 /* Albums */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = FFA044F5D18974A3264C23A5 /* XCLocalSwiftPackageReference "Kit" */;
-			productName = Albums;
-		};
 		73D1BF88C546DC03794D36C2 /* Sharing */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = FFA044F5D18974A3264C23A5 /* XCLocalSwiftPackageReference "Kit" */;
 			productName = Sharing;
+		};
+		C4BB313ACD6C993A93E253AD /* Faces */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = FFA044F5D18974A3264C23A5 /* XCLocalSwiftPackageReference "Kit" */;
+			productName = Faces;
+		};
+		DBDFAC6383B3DBC1F5BAA753 /* Albums */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = FFA044F5D18974A3264C23A5 /* XCLocalSwiftPackageReference "Kit" */;
+			productName = Albums;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

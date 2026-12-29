@@ -44,6 +44,19 @@ public enum PhotoLoader {
         return LoadedPhoto(image: nil, note: best.inCloud ? "only in iCloud" : "no copy found")
     }
 
+    /// The size the photo reader wants, from a bigger copy.
+    public static func shrink(_ image: CGImage, to pixels: Int = pixels) -> CGImage {
+        let scale = CGFloat(pixels) / CGFloat(max(image.width, image.height))
+        guard scale < 1 else { return image }
+        let size = CGSize(width: (CGFloat(image.width) * scale).rounded(), height: (CGFloat(image.height) * scale).rounded())
+        guard let context = CGContext(
+            data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return image }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(origin: .zero, size: size))
+        return context.makeImage() ?? image
+    }
+
     private struct Answer: Sendable {
         var image: CGImage?
         var inCloud = false

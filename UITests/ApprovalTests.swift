@@ -120,7 +120,8 @@ final class ApprovalTests: XCTestCase {
         let proposals = app.descendants(matching: .any).matching(identifier: "proposal")
         XCTAssertTrue(proposals.firstMatch.waitForExistence(timeout: 60))
         let rows = [proposals.element(boundBy: 0), proposals.element(boundBy: 1),
-                    app.descendants(matching: .any).matching(identifier: "reading").firstMatch, app.staticTexts["About and credits"]]
+                    app.descendants(matching: .any).matching(identifier: "reading").firstMatch,
+                    app.descendants(matching: .any).matching(identifier: "people").firstMatch, app.staticTexts["About and credits"]]
         for row in rows + rows {
             row.tap()
             let back = app.navigationBars.buttons.firstMatch

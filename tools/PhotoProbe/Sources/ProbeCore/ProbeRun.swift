@@ -157,7 +157,7 @@ public struct ProbeRun: Sendable {
         async let faces = reader.reader.countFaces(image)
         let (outcome, dropped) = await reader.read(image)
         record.visionLabels = await labels
-        record.faces = await faces
+        record.faces = (try? await faces) ?? 0
         record.seconds = outcome.seconds
         record.inputTokens = outcome.inputTokens
         record.outputTokens = outcome.outputTokens

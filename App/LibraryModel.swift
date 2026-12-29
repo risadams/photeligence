@@ -1,4 +1,5 @@
 import Albums
+import Faces
 import Foundation
 import Observation
 import PhotoReading
@@ -15,6 +16,8 @@ final class LibraryModel {
         case created(count: Int)
         case added(count: Int)
         case dismissed
+        /// A person whose face data was deleted. Can't be undone.
+        case forgotten
     }
 
     struct Settled: Identifiable {
@@ -24,6 +27,10 @@ final class LibraryModel {
         var before: [Decision]
         var album: String?
         var ids: [String]
+        /// The decision this changed, when it isn't the proposal's own: a second group given a name that's in use.
+        var decision: String?
+        /// Which people were linked to which decision before that.
+        var links: [String: String?] = [:]
         var id: String { proposal.id }
     }
 
@@ -40,6 +47,7 @@ final class LibraryModel {
     private(set) var skipped = 0
     var problem: String?
     let sharing: SharingModel
+    let faces: FaceModel
 
     /// The owner's choice, kept between launches. Pausing counts as one.
     var wantsReading: Bool { didSet { defaults.set(!wantsReading, forKey: "readingPaused"); updateReading() } }
@@ -74,6 +82,7 @@ final class LibraryModel {
         log = ReadingLog(folder: folder)
         store = DecisionStore(folder: folder)
         sharing = SharingModel(folder: folder)
+        faces = FaceModel(folder: folder)
         wantsReading = !defaults.bool(forKey: "readingPaused")
         onlyWhileCharging = !defaults.bool(forKey: "readOnBattery")
         downloads = !defaults.bool(forKey: "skipDownloads")
@@ -111,6 +120,7 @@ final class LibraryModel {
                 return
             }
             readings = await log.load()
+            await faces.load()
         }
         if watcher == nil {
             watcher = LibraryWatcher { [weak self] in Task { @MainActor in self?.libraryChanged() } }
@@ -123,6 +133,7 @@ final class LibraryModel {
             #endif
         }
         tried = []
+        faces.checkContactAccess()
         await scan()
         updateReading()
         Task { await exchange() }
@@ -151,7 +162,8 @@ final class LibraryModel {
             // Photos and albums that parcels were waiting for may have just arrived.
             await takeDeliveries()
             updateReading()
-            await share()
+            // While reading, results go out a hundred at a time. Photos reports changes every few seconds.
+            if !isReading { await share() }
         }
     }
 
@@ -179,14 +191,19 @@ final class LibraryModel {
             return
         }
         total = photos.count
-        done = photos.count { self.readings[$0.id] != nil }
+        await faces.keepOnly(Set(photos.map(\.id)))
+        countDone()
         await suggest()
         hasLooked = true
     }
 
-    private func suggest() async {
+    private func suggest(whileReading: Bool = false) async {
         suggestRound += 1
-        let (round, photos, readings, decisions) = (suggestRound, photos, readings, decisions)
+        let round = suggestRound
+        await faces.regroup(decisions, waits: whileReading)
+        do { try await faces.forgetWhoOthersForgot(decisions) } catch { problem = "Some face data couldn't be deleted. \(error.localizedDescription)" }
+        guard round == suggestRound else { return }
+        let (photos, readings, decisions, groups) = (photos, readings, decisions, faces.groups)
         let found = await Task.detached(priority: .userInitiated) {
             let photos = photos.map { photo in
                 var photo = photo
@@ -206,9 +223,18 @@ final class LibraryModel {
                 }
                 return decision
             }
-            return Proposer.proposals(for: photos, decisions: standing)
+            // A few new faces at a time. Being asked about everyone at once is a chore.
+            var strangers = 0
+            let people = People.proposals(for: groups, photos: photos, decisions: standing).filter { person in
+                guard person.title.isEmpty, !standing.contains(where: { $0.proposal == person.id && !$0.isUndone }) else { return true }
+                strangers += 1
+                return strangers <= 5
+            }
+            return Proposer.proposals(for: photos, people: people, decisions: standing)
         }.value
-        if round == suggestRound { proposals = found }
+        guard round == suggestRound else { return }
+        proposals = found
+        guessNames()
     }
 
     // MARK: Deciding
@@ -228,6 +254,14 @@ final class LibraryModel {
         }
         let offered = Set(proposal.sure + proposal.unsure.map(\.id))
         let before = decisions
+        var proposal = proposal
+        var links: [String: String?] = [:]
+        let same = proposal.addsTo == nil && proposal.kind == .person ? personAlbum(named: title) : nil
+        if let same {
+            proposal.addsTo = same
+            proposal.title = same.title
+            links = await faces.link(proposal.id, to: same.proposal)
+        }
         do {
             let here = PhotoLibrary.stillThere(ids)
             if let earlier = proposal.addsTo, let album = earlier.album {
@@ -239,7 +273,7 @@ final class LibraryModel {
                 updated.offered.formUnion(offered)
                 updated.added.formUnion(new)
                 record(updated)
-                settle(Settled(proposal: proposal, outcome: .added(count: new.count), before: before, album: album, ids: new))
+                settle(Settled(proposal: proposal, outcome: .added(count: new.count), before: before, album: album, ids: new, decision: same?.proposal, links: links))
             } else {
                 let album = try await PhotoLibrary.createAlbum(named: title, with: here)
                 record(Decision(
@@ -249,6 +283,7 @@ final class LibraryModel {
                 settle(Settled(proposal: named, outcome: .created(count: here.count), before: before, album: album, ids: here))
             }
         } catch {
+            if same != nil { await faces.setLinks(links) }
             problem = error.localizedDescription
             return
         }
@@ -281,7 +316,7 @@ final class LibraryModel {
                 switch item.outcome {
                 case .created: try await PhotoLibrary.removeAlbum(album, holding: Set(item.ids))
                 case .added: try await PhotoLibrary.take(item.ids, outOfAlbum: album)
-                case .dismissed: break
+                case .dismissed, .forgotten: break
                 }
             }
         } catch PHPhotosError.userCancelled {
@@ -292,9 +327,11 @@ final class LibraryModel {
             return
         }
         // Put back only this decision. Others may have been made since.
-        var old = item.before.last { $0.proposal == item.id }
+        let changed = item.decision ?? item.id
+        if item.decision != nil { await faces.setLinks(item.links) }
+        var old = item.before.last { $0.proposal == changed }
         if old == nil {
-            old = Decision(proposal: item.id, kind: item.proposal.kind, title: item.proposal.title, album: nil, offered: [], added: [])
+            old = Decision(proposal: changed, kind: item.proposal.kind, title: item.proposal.title, album: nil, offered: [], added: [])
             old?.isUndone = true
         }
         if let old { record(old) }
@@ -302,6 +339,78 @@ final class LibraryModel {
         saveDecisions()
         await suggest()
     }
+
+    // MARK: People
+
+    var namedPeople: [Decision] { decisions.filter { $0.kind == .person && !$0.isUndone && $0.album != nil }.sorted { $0.title < $1.title } }
+
+    /// The album a name already has, if there is one.
+    func personAlbum(named name: String) -> Decision? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return namedPeople.first { $0.title.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame && PhotoLibrary.albumExists($0.album!) }
+    }
+
+    func matchFaces(_ on: Bool) async {
+        faces.turn(on: on)
+        await facesChanged()
+    }
+
+    func suggestNames(_ on: Bool) async {
+        await faces.suggestNames(on)
+        guessNames()
+        await share()
+    }
+
+    func allowContacts() async {
+        await faces.askForContacts()
+        guessNames()
+    }
+
+    private func guessNames() {
+        let strangers = Set(proposals.filter { $0.kind == .person && $0.addsTo == nil }.map(\.id))
+        Task { await faces.guessNames(for: strangers) }
+    }
+
+    /// True if it's all gone.
+    func deleteFaceData() async -> Bool {
+        do { try await faces.deleteEverything() } catch {
+            problem = "Some face data couldn't be deleted. \(error.localizedDescription)"
+            return false
+        }
+        await facesChanged()
+        return true
+    }
+
+    func forget(_ proposal: Proposal) async {
+        do { try await faces.forget(proposal.id) } catch {
+            problem = "That face data couldn't be deleted. \(error.localizedDescription)"
+            return
+        }
+        settle(Settled(proposal: proposal, outcome: .forgotten, before: decisions, album: nil, ids: []))
+        // The other devices recognise them by the photos, as they do with names.
+        var decision = Decision(proposal: proposal.id, kind: .person, title: "", album: nil, offered: Set(proposal.sure), added: [])
+        decision.isForgotten = true
+        record(decision)
+        proposals.removeAll { $0.id == proposal.id }
+        saveDecisions()
+        await suggest()
+    }
+
+    private func facesChanged() async {
+        engine = nil
+        countDone()
+        restartReading()
+        await suggest()
+        await share()
+    }
+
+    private func needs(_ id: String) -> ReadingEngine.Needs {
+        let reading = readings[id]
+        // No point looking for faces where the reading, maybe from another device, found nobody.
+        return .init(reading: reading == nil, faces: faces.isOn && faces.looked[id] == nil && reading?.faces != 0)
+    }
+
+    private func countDone() { done = photos.count { needs($0.id).isNothing } }
 
     /// One decision per proposal. Dated now, because the newest wins when devices disagree.
     private func record(_ decision: Decision) {
@@ -334,7 +443,7 @@ final class LibraryModel {
     /// Also called when the app is about to be put away.
     func share() async {
         guard decisionsLoaded else { return }
-        await sharing.send(readings: readings, decisions: decisions)
+        await sharing.send(readings: readings, decisions: decisions, settings: faces.settings)
     }
 
     private func takeDeliveries() async {
@@ -351,13 +460,18 @@ final class LibraryModel {
                 for reading in new { readings[reading.id] = reading }
                 decisions = Decision.merge(delivery.opened.decisions, into: decisions)
                 try store.save(decisions)
+                if !delivery.opened.decisions.isEmpty { faces.decisionsChanged() }
+                if let settings = delivery.opened.settings, try await faces.apply(settings) {
+                    engine = nil
+                    restartReading()
+                }
                 try await sharing.finish(delivery)
             } catch {
                 problem = "Something arrived from another device, but I couldn't save it. \(error.localizedDescription)"
                 return
             }
             tried.subtract(new.map(\.id))
-            done = photos.count { readings[$0.id] != nil }
+            countDone()
             await suggest()
         } while opensAgain
     }
@@ -395,7 +509,7 @@ final class LibraryModel {
     private func readAll() async {
         let queue = await waitingAssets()
         do {
-            if engine == nil { engine = try await ReadingEngine() }
+            if engine == nil { engine = try await ReadingEngine(faces: faces.isOn) }
         } catch {
             problem = "The second model didn't load, so I can't read photos. \(error.localizedDescription)"
         }
@@ -408,31 +522,35 @@ final class LibraryModel {
         skipped = tried.count
         var sinceLook = 0
         var sinceShare = 0
-        let isKnown: @Sendable (String) async -> Bool = { [weak self] id in await self?.hasRead(id) ?? false }
-        for await result in engine.read(queue, download: downloads, isKnown: isKnown) {
-            if result.isKnown { continue }
-            guard let saved = result.saved else {
+        let needs: @Sendable (String) async -> ReadingEngine.Needs = { [weak self] id in await self?.needs(id) ?? .init(reading: false, faces: false) }
+        for await result in engine.read(queue, download: downloads, needs: needs) {
+            if result.failed {
                 tried.insert(result.id)
                 skipped = tried.count
-                continue
             }
+            let wasDone = self.needs(result.id).isNothing
             do {
-                try await log.add(saved)
+                if let faces = result.faces { try await self.faces.add(faces) }
+                if let saved = result.saved {
+                    try await log.add(saved)
+                    readings[saved.id] = saved
+                    sinceShare += 1
+                }
             } catch {
                 problem = "I can't save what I've read, so I've paused. \(error.localizedDescription)"
                 wantsReading = false
                 return
             }
-            if readings.updateValue(saved, forKey: saved.id) == nil { done += 1 }
+            guard result.saved != nil || result.faces != nil else { continue }
+            if !wasDone, self.needs(result.id).isNothing { done += 1 }
             sinceLook += 1
-            sinceShare += 1
             if sinceShare >= 100 {
                 sinceShare = 0
                 Task { await share() }
             }
             if sinceLook >= 20 {
                 sinceLook = 0
-                await suggest()
+                await suggest(whileReading: true)
             }
         }
         guard !Task.isCancelled else { return }
@@ -442,12 +560,11 @@ final class LibraryModel {
         await share()
     }
 
-    private func hasRead(_ id: String) -> Bool { readings[id] != nil }
-
     /// Holiday seasons first, because those are the albums that need reading. Then newest first, unless a
     /// Mac is already doing that. Then an iPhone or iPad starts from the oldest and they meet in the middle.
     private func waitingAssets() async -> [PHAsset] {
-        let (readings, tried) = (readings, tried)
+        let (tried, waitingIDs) = (tried, Set(photos.lazy.map(\.id).filter { !self.needs($0).isNothing }))
+        let facesOnly = Set(waitingIDs.filter { !needs($0).reading })
         #if os(iOS)
         let oldestFirst = sharing.othersAreReading
         #else
@@ -456,11 +573,14 @@ final class LibraryModel {
         return await Task.detached {
             let calendar = Proposer.calendar
             let waiting = PhotoLibrary.allPhotos().filter {
-                $0.creationDate != nil && readings[$0.localIdentifier] == nil && !tried.contains($0.localIdentifier)
+                $0.creationDate != nil && waitingIDs.contains($0.localIdentifier) && !tried.contains($0.localIdentifier)
             }.reversed()
-            let festive = waiting.filter { Holidays.season(for: $0.creationDate!, calendar: calendar) != nil }
-            let rest = waiting.filter { Holidays.season(for: $0.creationDate!, calendar: calendar) == nil }
-            return oldestFirst ? (festive + rest).reversed() : festive + rest
+            // Matching faces is quick, so photos that only need that go first.
+            let quick = waiting.filter { facesOnly.contains($0.localIdentifier) }
+            let slow = waiting.filter { !facesOnly.contains($0.localIdentifier) }
+            let festive = slow.filter { Holidays.season(for: $0.creationDate!, calendar: calendar) != nil }
+            let rest = slow.filter { Holidays.season(for: $0.creationDate!, calendar: calendar) == nil }
+            return quick + (oldestFirst ? (festive + rest).reversed() : festive + rest)
         }.value
     }
 }
