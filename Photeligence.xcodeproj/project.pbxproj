@@ -270,10 +270,11 @@
 			baseConfigurationReference = 01A49DFA97DE022E076C0CBC /* Project.xcconfig */;
 			buildSettings = {
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Config/macOS.entitlements;
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_HARDENED_RUNTIME = YES;
-				CLOUD_CONTAINER = "";
+				CLOUD_CONTAINER = iCloud.dev.photeligence.Photeligence;
+				CODE_SIGN_ENTITLEMENTS = Config/iOS.entitlements;
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Photeligence;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
@@ -312,10 +313,11 @@
 			baseConfigurationReference = 01A49DFA97DE022E076C0CBC /* Project.xcconfig */;
 			buildSettings = {
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Config/macOS.entitlements;
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_HARDENED_RUNTIME = YES;
-				CLOUD_CONTAINER = "";
+				CLOUD_CONTAINER = iCloud.dev.photeligence.Photeligence;
+				CODE_SIGN_ENTITLEMENTS = Config/iOS.entitlements;
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Photeligence;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
