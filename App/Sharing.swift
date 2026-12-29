@@ -34,8 +34,10 @@ final class SharingModel {
         mailbox = Mailbox(folder: folder.appending(path: "sharing", directoryHint: .isDirectory))
         isOn = Self.isSetUp && !defaults.bool(forKey: "sharingOff")
         guard let container = Self.container else { return }
-        courier = Courier(container: container, mailbox: mailbox) { [weak self] news in
-            Task { @MainActor in await self?.hear(news) }
+        let courier = Courier(container: container, mailbox: mailbox)
+        self.courier = courier
+        Task { [weak self] in
+            for await news in courier.news { self?.hear(news) }
         }
     }
 
@@ -112,9 +114,9 @@ final class SharingModel {
         try await mailbox.finish(delivery)
     }
 
-    private func hear(_ news: Courier.News) async {
+    private func hear(_ news: Courier.News) {
         switch news {
-        case .arrived: await changed?()
+        case .arrived: Task { await changed?() }
         case .status(let new):
             status = new
             if new == .stopped { isOn = false }

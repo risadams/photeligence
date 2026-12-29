@@ -23,19 +23,27 @@ public actor Courier: CKSyncEngineDelegate {
     static let recordType = "Parcel"
     static let zone = CKRecordZone.ID(zoneName: "Photeligence")
 
+    /// What's happening, in order, for one listener.
+    ///
+    /// A stream and not a callback, because of a rule in CloudKit: it stops the app if anything asks for changes while
+    /// the engine is still reporting some. A callback runs inside that report, and so does any `Task` it starts.
+    public nonisolated let news: AsyncStream<News>
+
+    private let newsroom: AsyncStream<News>.Continuation
     private let mailbox: Mailbox
     private let container: CKContainer
-    private let tell: @Sendable (News) -> Void
     private var engine: CKSyncEngine?
     /// A send that failed. A later check that works mustn't cover it up.
     private var trouble: Status?
 
     /// - Parameter container: Must be listed in the app's entitlements. CloudKit stops the app if it isn't.
-    public init(container: String, mailbox: Mailbox, tell: @escaping @Sendable (News) -> Void) {
+    public init(container: String, mailbox: Mailbox) {
         self.container = CKContainer(identifier: container)
         self.mailbox = mailbox
-        self.tell = tell
+        (news, newsroom) = AsyncStream.makeStream()
     }
+
+    private func tell(_ news: News) { newsroom.yield(news) }
 
     /// Safe to call each time the app comes forward.
     public func start() async {
