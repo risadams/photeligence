@@ -5,6 +5,8 @@ import XCTest
 @MainActor
 final class FaceTests: XCTestCase {
     private let app = XCUIApplication()
+    private var approve: XCUIElement { app.buttons["approve"] }
+    private var outcome: XCUIElement { app.staticTexts["outcome"] }
 
     private func snap(_ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
@@ -13,87 +15,72 @@ final class FaceTests: XCTestCase {
         add(shot)
     }
 
-    private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
-
-    private func scroll(to element: XCUIElement) {
-        for _ in 0..<12 where !(element.exists && element.isHittable) { app.swipeUp() }
-    }
-
-    private func back() {
-        let button = app.navigationBars.buttons.firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 10))
-        button.tap()
-        XCTAssertTrue(element("reading").waitForExistence(timeout: 10))
-    }
-
-    private func openPeople() {
-        scroll(to: element("people"))
-        element("people").tap()
-        XCTAssertTrue(app.switches["match faces"].waitForExistence(timeout: 10))
-    }
-
     private func flipMatching() { app.switches["match faces"].switches.firstMatch.tap() }
 
-    private var strangers: XCUIElementQuery {
-        app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'proposal' AND label CONTAINS %@", "Who's this?"))
+    /// Everyone who's being asked about on the page that's showing. On iPad there's a field for each of them.
+    private var strangers: XCUIElementQuery { app.descendants(matching: .any).matching(identifier: app.isPad ? "name" : "stranger") }
+
+    private func expectStrangers(_ count: Int) {
+        let everyone = expectation(for: NSPredicate { [strangers] _, _ in MainActor.assumeIsolated { strangers.count == count } }, evaluatedWith: nil)
+        wait(for: [everyone], timeout: 30)
     }
 
     private func turnOnAndWait() {
-        app.launchArguments = ["-readOnBattery", "YES"]
-        app.launch()
-        XCTAssertTrue(element("reading").waitForExistence(timeout: 60))
+        app.start(readOnBattery: true)
         XCTAssertFalse(strangers.firstMatch.exists, "Nobody should be asked about while face matching is off")
-        openPeople()
+        app.showPeople()
+        XCTAssertTrue(app.switches["match faces"].waitForExistence(timeout: 10))
         snap("1 off")
         flipMatching()
-        back()
-        app.swipeDown()
-        element("reading").tap()
-        let finished = app.staticTexts.matching(NSPredicate(format: "identifier == 'status' AND label BEGINSWITH 'All '")).firstMatch
-        XCTAssertTrue(finished.waitForExistence(timeout: 420), app.staticTexts["status"].label)
-        back()
-        // The last photo read can add someone, a moment after the status says it's done.
-        let everyone = expectation(for: NSPredicate { [strangers] _, _ in MainActor.assumeIsolated { strangers.count == 3 } }, evaluatedWith: nil)
-        wait(for: [everyone], timeout: 30)
+        app.showProposals()
+        app.openSettings()
+        let finished = app.text("faces status", startsWith: "Looked for faces in all")
+        XCTAssertTrue(finished.waitForExistence(timeout: 180), app.staticTexts["faces status"].label)
+        app.closeSettings()
+        // The last photo can add someone, a moment after the status says it's done.
+        expectStrangers(3)
         snap("2 who")
     }
 
     /// Reading takes seconds a photo. Once, faces were tied to it and looked as if they weren't happening at all.
     func testFacesDontWaitForReading() {
-        app.launchArguments = ["-readOnBattery", "YES"]
-        app.launch()
-        XCTAssertTrue(element("reading").waitForExistence(timeout: 60))
-        openPeople()
+        app.start(readOnBattery: true)
+        app.openSettings()
         flipMatching()
         XCTAssertTrue(app.staticTexts["faces status"].waitForExistence(timeout: 10))
         snap("1 looking")
-        let finished = app.staticTexts.matching(NSPredicate(format: "identifier == 'faces status' AND label BEGINSWITH 'Looked for faces in all'")).firstMatch
+        let finished = app.text("faces status", startsWith: "Looked for faces in all")
         XCTAssertTrue(finished.waitForExistence(timeout: 120), app.staticTexts["faces status"].label)
         let news = app.staticTexts.matching(NSPredicate(format: "identifier == 'faces news' AND label CONTAINS 'waiting for a name'")).firstMatch
         XCTAssertTrue(news.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.text("status", startsWith: "All ").exists, "Reading should still be going")
         snap("2 found")
-        back()
-        app.swipeDown()
-        XCTAssertFalse(element("reading").label.contains("All "), "Reading should still be going")
+        app.closeSettings()
         snap("3 list")
-        XCTAssertEqual(strangers.count, 3)
+        expectStrangers(3)
     }
 
-    private func openStranger() {
-        scroll(to: strangers.firstMatch)
-        strangers.firstMatch.tap()
-        XCTAssertTrue(app.buttons["approve"].waitForExistence(timeout: 10))
+    /// The sheet that asks who someone is on iPhone, or their photos on iPad.
+    private func openStranger(_ index: Int = 0) {
+        if app.isPad { app.buttons.matching(identifier: "See the photos").element(boundBy: index).tap() } else { strangers.element(boundBy: index).tap() }
+        XCTAssertTrue(app.element("title").waitForExistence(timeout: 10))
     }
+
+    private func leaveStranger() { if app.isPad { app.goBack() } else { app.closeSheet() } }
 
     private func name(_ name: String) {
-        XCTAssertFalse(app.buttons["approve"].isEnabled, "An album needs a name first")
-        element("title").tap()
-        element("title").typeText(name)
+        XCTAssertFalse(approve.exists && approve.isEnabled, "An album needs a name first")
+        app.element("title").tap()
+        app.element("title").typeText(name)
+        XCTAssertTrue(approve.waitForExistence(timeout: 5))
     }
 
     /// Leaves a library where matching has finished and nobody has been named.
     func testAsksAboutPeopleOnceMatchingIsOn() {
         turnOnAndWait()
+        app.showPeople()
+        expectStrangers(3)
+        snap("3 people")
     }
 
     func testNamingPeople() {
@@ -102,35 +89,43 @@ final class FaceTests: XCTestCase {
         snap("3 stranger")
         name("June")
         snap("4 named")
-        app.buttons["approve"].tap()
-        let outcome = app.staticTexts["outcome"]
+        approve.tap()
         XCTAssertTrue(outcome.waitForExistence(timeout: 20))
-        XCTAssertTrue(outcome.label.hasPrefix("Album created"), outcome.label)
-        back()
+        XCTAssertTrue(app.isPad ? outcome.label.hasPrefix("Album created") : outcome.label == "June is in Photos.", outcome.label)
 
+        // An iPhone has already moved on to the next one.
+        if app.isPad {
+            app.goBack()
+            openStranger()
+        }
         // The same name again means the same person, so there must be no second album.
-        openStranger()
         name("june")
         XCTAssertTrue(app.staticTexts["same name"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["approve"].label.hasPrefix("Add "), app.buttons["approve"].label)
+        XCTAssertTrue(approve.label.hasPrefix("Add "), approve.label)
         snap("5 same name")
-        app.buttons["approve"].tap()
+        approve.tap()
+        XCTAssertTrue(app.staticTexts["same name"].waitForNonExistence(timeout: 20))
         XCTAssertTrue(outcome.waitForExistence(timeout: 20))
-        XCTAssertTrue(outcome.label.hasPrefix("Added"), outcome.label)
-        app.buttons["undo"].tap()
-        XCTAssertTrue(app.buttons["approve"].waitForExistence(timeout: 20))
-        XCTAssertFalse(app.buttons["approve"].isEnabled)
+        // The page under a sheet has an Undo too, which a test can find but nobody can tap.
+        let undo = app.buttons.matching(identifier: "undo").allElementsBoundByIndex.first { $0.isHittable }
+        XCTAssertNotNil(undo)
+        undo?.tap()
+        // Back to asking about the same person, with nothing typed.
+        XCTAssertTrue(app.isPad ? approve.waitForExistence(timeout: 20) : app.staticTexts["2 of 3"].waitForExistence(timeout: 20))
+        XCTAssertFalse(approve.exists && approve.isEnabled)
 
         app.buttons["dismiss"].tap()
-        XCTAssertTrue(outcome.waitForExistence(timeout: 20))
-        XCTAssertTrue(outcome.label.hasPrefix("Skipped"), outcome.label)
-        back()
-        openPeople()
-        XCTAssertTrue(app.staticTexts["June"].exists)
-        snap("6 people")
+        let skipped = app.text("outcome", startsWith: "Skipped")
+        XCTAssertTrue(skipped.waitForExistence(timeout: 20))
+        snap("6 skipped")
+        leaveStranger()
+        expectStrangers(1)
+        app.showPeople()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'June'")).firstMatch.waitForExistence(timeout: 10))
+        snap("7 people")
 
         app.terminate()
-        app.launch()
+        app.start()
         XCTAssertTrue(strangers.firstMatch.waitForExistence(timeout: 60))
         XCTAssertEqual(strangers.count, 1, "Someone named or skipped was asked about again")
     }
@@ -138,78 +133,94 @@ final class FaceTests: XCTestCase {
     func testForgettingPausingAndDeleting() {
         turnOnAndWait()
         openStranger()
-        scroll(to: app.buttons["forget"])
+        if !app.isPad { app.buttons["see photos"].tap() }
+        app.reach(app.buttons["forget"])
         snap("3 forget")
         app.buttons["forget"].tap()
-        XCTAssertTrue(app.staticTexts["outcome"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Delete their face data"].waitForExistence(timeout: 10))
+        app.buttons["Delete their face data"].tap()
+        XCTAssertTrue(outcome.waitForExistence(timeout: 20))
         snap("4 forgotten")
-        back()
-        XCTAssertEqual(strangers.count, 2)
+        leaveStranger()
+        expectStrangers(2)
         openStranger()
         name("June")
-        app.buttons["approve"].tap()
-        XCTAssertTrue(app.staticTexts["outcome"].waitForExistence(timeout: 20))
-        back()
+        approve.tap()
+        XCTAssertTrue(outcome.waitForExistence(timeout: 20))
+        leaveStranger()
+        expectStrangers(1)
 
         // Off only pauses. Whoever was already found stays.
-        openPeople()
+        app.openSettings()
         flipMatching()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Paused on all'")).firstMatch.waitForExistence(timeout: 10))
         snap("5 paused")
-        back()
-        XCTAssertEqual(strangers.count, 1)
+        app.closeSettings()
+        expectStrangers(1)
 
-        openPeople()
-        scroll(to: app.buttons["delete faces"])
+        app.openSettings()
+        app.reach(app.buttons["delete faces"])
         app.buttons["delete faces"].tap()
         snap("6 delete asks")
+        app.reach(app.buttons["confirm delete"])
         app.buttons["confirm delete"].tap()
-        XCTAssertTrue(element("deleted").waitForExistence(timeout: 20))
-        XCTAssertTrue(app.staticTexts["June"].exists, "Names stay")
+        XCTAssertTrue(app.element("deleted").waitForExistence(timeout: 20))
         snap("7 deleted")
-        back()
-        XCTAssertEqual(strangers.count, 0)
+        app.closeSettings()
+        expectStrangers(0)
+        app.showPeople()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'June'")).firstMatch.waitForExistence(timeout: 10), "Names stay")
+        snap("8 people")
     }
 
-    /// Needs access to Contacts, with photos there of two of the three people. The third person's photos are all from 2026,
-    /// and the other two people's are from other years, which is how the test tells who it's looking at.
+    /// For iPhone. Needs access to Contacts, with photos there of two of the three people. The third person's photos are all
+    /// from 2026, and the other two people's are from other years, which is how the test tells who it's looking at.
     func testSuggestsNamesFromContacts() {
         turnOnAndWait()
         openStranger()
-        XCTAssertFalse(app.staticTexts["guess"].exists, "Contacts is off until it's turned on")
-        back()
-        openPeople()
+        XCTAssertFalse(app.buttons["use guess"].exists, "Contacts is off until it's turned on")
+        app.closeSheet()
+        app.openSettings()
+        app.reach(app.switches["suggest names"])
         app.switches["suggest names"].switches.firstMatch.tap()
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'If a face looks like'")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'You still confirm each name'")).firstMatch.waitForExistence(timeout: 10))
         snap("3 on")
-        back()
+        app.closeSettings()
         var guesses: [String: String] = [:]
         for index in 0..<3 {
-            strangers.element(boundBy: index).tap()
-            let guess = app.staticTexts["guess"]
-            let reason = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This face is in'")).firstMatch.label
-            if guess.waitForExistence(timeout: index == 0 ? 15 : 3) { guesses[guess.label] = reason }
+            openStranger(index)
+            let guess = app.buttons["use guess"]
+            let label = guess.waitForExistence(timeout: index == 0 ? 15 : 3) ? guess.label : nil
             snap("4 guess \(index)")
-            back()
+            app.buttons["see photos"].tap()
+            let reason = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This face is in'")).firstMatch
+            XCTAssertTrue(reason.waitForExistence(timeout: 10))
+            if let label { guesses[label] = reason.label }
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(app.buttons["close"].waitForExistence(timeout: 10))
+            app.closeSheet()
         }
         XCTAssertEqual(guesses.count, 2, "\(guesses)")
         XCTAssertFalse(guesses.values.contains { $0.contains("2026") }, "The third person isn't in Contacts: \(guesses)")
         for index in 0..<3 {
-            strangers.element(boundBy: index).tap()
+            openStranger(index)
             if app.buttons["use guess"].waitForExistence(timeout: 3) { break }
-            back()
+            app.closeSheet()
         }
         app.buttons["use guess"].tap()
-        XCTAssertTrue(app.buttons["approve"].isEnabled)
+        XCTAssertTrue(approve.waitForExistence(timeout: 5))
+        XCTAssertTrue(approve.isEnabled)
         snap("5 used")
-        app.buttons["approve"].tap()
-        XCTAssertTrue(app.staticTexts["outcome"].waitForExistence(timeout: 20))
+        approve.tap()
+        XCTAssertTrue(outcome.waitForExistence(timeout: 20))
     }
 
     /// Run this one where access to Contacts hasn't been asked for.
     func testSayingNoToContacts() {
-        turnOnAndWait()
-        openPeople()
+        app.start()
+        app.openSettings()
+        flipMatching()
+        app.reach(app.switches["suggest names"])
         app.switches["suggest names"].switches.firstMatch.tap()
         let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 20))

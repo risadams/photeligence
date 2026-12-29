@@ -43,20 +43,6 @@ extension LibraryModel {
     }
 }
 
-struct ReadingRow: View {
-    @Environment(LibraryModel.self) private var library
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(library.readingStatus).font(.small).foregroundStyle(Color.inkSoft)
-            ProgressLine(done: library.done, total: library.total)
-            Text("\(library.done.formatted()) of \(library.total.formatted()) photos").font(.count).foregroundStyle(Color.inkMute)
-        }
-        .padding(.vertical, 8)
-        .accessibilityElement(children: .combine)
-    }
-}
-
 struct ProgressLine: View {
     var done: Int
     var total: Int
@@ -75,6 +61,7 @@ struct ProgressLine: View {
     }
 }
 
+#if os(macOS)
 struct ReadingView: View {
     @Environment(LibraryModel.self) private var library
 
@@ -98,9 +85,6 @@ struct ReadingView: View {
             Text("Trips and places only need dates and locations, so they're ready straight away. Holidays and activities need each photo to be read, so I start with the holiday seasons.")
                 .foregroundStyle(Color.inkSoft)
             VStack(alignment: .leading, spacing: 4) {
-                #if os(iOS)
-                Toggle("Keep reading only while charging", isOn: $library.onlyWhileCharging).frame(minHeight: 44)
-                #endif
                 Toggle("Download photos that are only in iCloud", isOn: $library.downloads).frame(minHeight: 44)
             }
             if SharingModel.isSetUp { SharingSettings(sharing: library.sharing) }
@@ -108,14 +92,11 @@ struct ReadingView: View {
                 Text("\(library.skipped.formatted()) skipped this time, mostly because there's no copy on this device. I'll try them again.")
                     .font(.small).foregroundStyle(Color.inkMute)
             }
-            #if os(iOS)
-            Text("Reading stops when you leave the app, and picks up where it stopped.").font(.small).foregroundStyle(Color.inkMute)
-            #else
             Text("Reading carries on while the app is open, and picks up where it stopped.").font(.small).foregroundStyle(Color.inkMute)
-            #endif
         }
     }
 }
+#endif
 
 struct SharingSettings: View {
     @Bindable var sharing: SharingModel

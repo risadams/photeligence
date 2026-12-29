@@ -1,9 +1,8 @@
-#if os(macOS)
 import Albums
 import SwiftUI
 
-/// The Mac's main window: a sidebar, and a wall of proposals that makes use of the space.
-struct ProposalsView: View {
+/// The Mac and iPad: a sidebar, and a wall of proposals that makes use of the space.
+struct WideView: View {
     enum Screen: Hashable { case proposals, kind(Proposal.Kind), people, reading, album(String) }
 
     @Environment(LibraryModel.self) private var library
@@ -14,8 +13,14 @@ struct ProposalsView: View {
     @State private var place = 0
     @AppStorage("listHidden") private var isHidden = false
 
+    #if os(macOS)
     /// The window's buttons sit in the middle of this strip.
     private let strip: CGFloat = 32
+    private let edge: (shown: CGFloat, hidden: CGFloat, back: CGFloat) = (208, 76, 128)
+    #else
+    private let strip: CGFloat = 44
+    private let edge: (shown: CGFloat, hidden: CGFloat, back: CGFloat) = (204, 28, 84)
+    #endif
 
     var body: some View {
         HStack(spacing: 0) {
@@ -23,8 +28,8 @@ struct ProposalsView: View {
                 Sidebar(screen: screen, openKind: openKind) { screen = $0; opened = nil }
                     .padding(.top, strip + 12)
                     .frame(width: 256)
-                    .background(Color.paperWarm)
-                Color.paperEdge.frame(width: 1)
+                    .background(Color.paperWarm.ignoresSafeArea())
+                Color.paperEdge.frame(width: 1).ignoresSafeArea()
             }
             detail
                 .padding(.top, strip + 12)
@@ -32,7 +37,9 @@ struct ProposalsView: View {
                 .overlay(alignment: .top) { if opened != nil { steps } }
         }
         .overlay(alignment: .topLeading) { sidebarButton }
+        #if os(macOS)
         .ignoresSafeArea(edges: .top)
+        #endif
         .background(Color.paper.ignoresSafeArea())
     }
 
@@ -50,7 +57,12 @@ struct ProposalsView: View {
             case .proposals: Wall(kind: nil, open: open) { screen = .people }
             case .kind(let kind): Wall(kind: kind, open: open) { screen = .people }.id(kind)
             case .people: PeopleWall(open: open) { screen = .album($0) }
-            case .reading: ReadingView()
+            case .reading:
+                #if os(macOS)
+                ReadingView()
+                #else
+                SettingsView()
+                #endif
             case .album(let id): AlbumInPhotos(id: id, open: open).id(id)
             }
         }
@@ -58,14 +70,18 @@ struct ProposalsView: View {
 
     private var sidebarButton: some View {
         Button { isHidden.toggle() } label: {
-            Image(systemName: "sidebar.leading").font(.system(size: 15)).foregroundStyle(Color.inkMute).frame(width: 40, height: strip).contentShape(.rect)
+            Image(systemName: "sidebar.leading").font(.system(size: 15)).foregroundStyle(Color.inkMute).frame(width: max(40, strip), height: strip).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .keyboardShortcut("s", modifiers: [.command, .control])
         .help(isHidden ? "Show the sidebar" : "Hide the sidebar")
         .accessibilityLabel(isHidden ? "Show the sidebar" : "Hide the sidebar")
         // At the sidebar's far edge, or just right of the window's buttons.
-        .padding(.leading, isHidden ? 76 : 208)
+        .padding(.leading, isHidden ? edge.hidden : edge.shown)
+        #if os(iOS)
+        // An iPad window has buttons of its own, but only when it isn't full screen.
+        .containerCornerOffset(.leading)
+        #endif
     }
 
     /// Back to where this was opened from, and on to the ones beside it.
@@ -85,13 +101,16 @@ struct ProposalsView: View {
             }
         }
         .buttonStyle(.plain)
-        .padding(.leading, isHidden ? 128 : 40)
+        .padding(.leading, isHidden ? edge.back : 40)
         .padding(.trailing, 28)
+        #if os(iOS)
+        .containerCornerOffset(.leading)
+        #endif
     }
 
     private func step(_ symbol: String, _ label: String, to index: Int) -> some View {
         Button { open(line[index].id) } label: {
-            Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.rose).frame(width: 36, height: strip).contentShape(.rect)
+            Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.rose).frame(width: max(36, strip), height: strip).contentShape(.rect)
         }
         .disabled(!line.indices.contains(index))
         .opacity(line.indices.contains(index) ? 1 : 0.35)
@@ -135,10 +154,17 @@ struct ProposalsView: View {
 }
 
 private struct Sidebar: View {
-    var screen: ProposalsView.Screen
+    var screen: WideView.Screen
     var openKind: Proposal.Kind?
-    var go: (ProposalsView.Screen) -> Void
+    var go: (WideView.Screen) -> Void
     @Environment(LibraryModel.self) private var library
+    #if os(macOS)
+    private let height: (main: CGFloat, kind: CGFloat) = (38, 32)
+    private let hasSettings = false
+    #else
+    private let height: (main: CGFloat, kind: CGFloat) = (44, 44)
+    private let hasSettings = true
+    #endif
 
     var body: some View {
         VStack(spacing: 0) {
@@ -172,10 +198,22 @@ private struct Sidebar: View {
             .scrollBounceBehavior(.basedOnSize)
             VStack(alignment: .leading, spacing: 4) {
                 Button { go(.reading) } label: { progress(library.readingStatus, library.done) }
-                    .buttonStyle(SidebarRow(isHere: here == .reading)).keyboardShortcut("3").accessibilityIdentifier("reading")
+                    .buttonStyle(SidebarRow(isHere: here == .reading && !hasSettings)).keyboardShortcut("3").accessibilityIdentifier("reading")
                 if library.faces.isOn {
                     Button { go(.people) } label: { progress(library.facesStatus, library.facesDone, tone: .moss) }.buttonStyle(SidebarRow(isHere: false))
                 }
+                #if os(iOS)
+                // An iPad has no menu bar to keep these in.
+                Button { go(.reading) } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "slider.horizontal.3").foregroundStyle(Color.inkMute)
+                        Text("Settings")
+                        Spacer(minLength: 0)
+                    }
+                    .font(.custom("Fraunces", size: 16, relativeTo: .body)).frame(minHeight: 44)
+                }
+                .buttonStyle(SidebarRow(isHere: here == .reading)).accessibilityIdentifier("settings")
+                #endif
             }
             .padding(12)
         }
@@ -186,7 +224,7 @@ private struct Sidebar: View {
         [.trip, .place, .holiday, .activity].filter { kind in here == .kind(kind) || library.proposals.contains { $0.kind == kind } }
     }
 
-    private var here: ProposalsView.Screen {
+    private var here: WideView.Screen {
         switch openKind {
         case .person: .people
         case let kind?: .kind(kind)
@@ -194,7 +232,7 @@ private struct Sidebar: View {
         }
     }
 
-    private func row(_ target: ProposalsView.Screen, _ name: String, count: Int, tone: Color? = nil) -> some View {
+    private func row(_ target: WideView.Screen, _ name: String, count: Int, tone: Color? = nil) -> some View {
         Button { go(target) } label: {
             HStack(spacing: 10) {
                 if let tone { Circle().fill(tone).frame(width: 9, height: 9).padding(.leading, 4) }
@@ -203,7 +241,7 @@ private struct Sidebar: View {
                 Spacer(minLength: 0)
                 if count > 0 { Text(count.formatted()).font(.count).foregroundStyle(Color.inkMute) }
             }
-            .frame(minHeight: tone == nil ? 38 : 32)
+            .frame(minHeight: tone == nil ? height.main : height.kind)
         }
         .buttonStyle(SidebarRow(isHere: here == target))
         .accessibilityIdentifier("sidebar \(name)")
@@ -235,57 +273,3 @@ private struct SidebarRow: ButtonStyle {
             .accessibilityAddTraits(isHere ? .isSelected : [])
     }
 }
-
-extension Proposal.Kind {
-    var plural: String {
-        switch self {
-        case .trip: "Trips"
-        case .place: "Places"
-        case .holiday: "Holidays"
-        case .person: "People"
-        case .activity: "Activities"
-        }
-    }
-}
-
-extension LibraryModel {
-    /// People who don't have a name yet.
-    var strangers: [Proposal] { proposals.filter(\.isStranger) }
-}
-
-extension [String] {
-    /// A few that show what's in here, with the middle one first because that's the cover.
-    func spread(_ most: Int) -> [String] {
-        guard count > most, most > 1 else { return self }
-        let picked = (0..<most).map { self[$0 * (count - 1) / (most - 1)] }
-        return [picked[most / 2]] + picked[..<(most / 2)] + picked[(most / 2 + 1)...]
-    }
-}
-
-/// One big picture with smaller ones stacked beside it.
-struct Collage: Layout {
-    /// How many small ones to a column.
-    var rows = 2
-    /// How much wider the big one is.
-    var lead: CGFloat = 2
-    private let gap: CGFloat = 4
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { proposal.replacingUnspecifiedDimensions() }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let small = subviews.count - 1
-        guard small >= 0 else { return }
-        let columns = (small + rows - 1) / rows
-        let unit = (bounds.width - gap * CGFloat(columns)) / (lead + CGFloat(columns))
-        let big = columns == 0 ? bounds.width : unit * lead
-        subviews[0].place(at: bounds.origin, proposal: .init(width: big, height: bounds.height))
-        for index in 0..<small {
-            let (column, row) = index.quotientAndRemainder(dividingBy: rows)
-            let inColumn = CGFloat(min(rows, small - column * rows))
-            let height = (bounds.height - gap * (inColumn - 1)) / inColumn
-            let x = bounds.minX + big + gap + CGFloat(column) * (unit + gap)
-            subviews[index + 1].place(at: CGPoint(x: x, y: bounds.minY + CGFloat(row) * (height + gap)), proposal: .init(width: unit, height: height))
-        }
-    }
-}
-#endif

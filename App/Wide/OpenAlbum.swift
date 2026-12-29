@@ -1,4 +1,3 @@
-#if os(macOS)
 import Albums
 import Faces
 import SwiftUI
@@ -80,31 +79,17 @@ struct OpenAlbum: View {
             .frame(minHeight: 44)
             if isFull(chapter) {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 220), spacing: 6)], spacing: 6) {
-                    ForEach(chapter.photos, id: \.self) { tile($0, points: 220).aspectRatio(4 / 3, contentMode: .fit).clipShape(.rect(cornerRadius: 6)) }
+                    ForEach(chapter.photos, id: \.self) { PhotoTile(id: $0, points: 220, draft: $draft).aspectRatio(4 / 3, contentMode: .fit).clipShape(.rect(cornerRadius: 6)) }
                 }
             } else {
                 Collage(rows: 3, lead: 2.4) {
-                    ForEach(chapter.photos.spread(4), id: \.self) { tile($0, points: $0 == chapter.photos.spread(4).first ? 420 : 160) }
+                    ForEach(chapter.photos.spread(4), id: \.self) { PhotoTile(id: $0, points: $0 == chapter.photos.spread(4).first ? 420 : 160, draft: $draft) }
                 }
                 .frame(height: 310)
                 .clipShape(.rect(cornerRadius: 10))
             }
         }
         .frame(maxWidth: .infinity)
-    }
-
-    private func tile(_ id: String, points: CGFloat) -> some View {
-        let isOut = draft.leftOut.contains(id)
-        return Button { draft.leftOut.formSymmetricDifference([id]) } label: {
-            AssetImage(id: id, points: points)
-                .opacity(isOut ? 0.28 : 1)
-                .overlay { if isOut { Text("left out").font(.hand) } }
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(library.taken[id].map { "Photo from \($0.formatted(date: .long, time: .shortened))" } ?? "Photo")
-        .accessibilityValue(isOut ? "Left out" : "In the album")
-        .accessibilityIdentifier("photo")
     }
 
     // MARK: Decision
@@ -118,6 +103,7 @@ struct OpenAlbum: View {
                     TextField(proposal.isStranger ? "Who's this?" : "Album name", text: $draft.title, axis: .vertical)
                         .font(.title).textFieldStyle(.plain).focused($isNaming).padding(.bottom, 8)
                         .overlay(alignment: .bottom) { Color.inkMute.frame(height: 1) }
+                        .naming(isPerson: proposal.isStranger)
                         .accessibilityLabel(proposal.isStranger ? "Their name" : "Album name")
                         .accessibilityIdentifier("title")
                 } else {
@@ -130,7 +116,7 @@ struct OpenAlbum: View {
                     Button("Use this name") { draft.title = guess }.buttonStyle(.quiet).accessibilityIdentifier("use guess")
                 }
             }
-            Text("\(proposal.reason) \(leftText)").foregroundStyle(Color.inkSoft)
+            Reason(proposal: proposal, draft: draft)
             if let same = library.sameAlbum(for: proposal, draft) {
                 Text("You already have an album called \(same.title). These photos will go in it. If this is someone else, use a different name.")
                     .font(.small).foregroundStyle(Color.inkSoft).accessibilityIdentifier("same name")
@@ -144,36 +130,16 @@ struct OpenAlbum: View {
                     .buttonStyle(.quiet).accessibilityIdentifier("dismiss")
             }
             .disabled(isWorking)
-            if !proposal.unsure.isEmpty { unsure }
+            if !proposal.unsure.isEmpty {
+                Color.paperEdge.frame(height: 1)
+                Doubts(proposal: proposal, draft: $draft)
+            }
             if proposal.isStranger {
                 Color.paperEdge.frame(height: 1)
                 ForgetButton(person: proposal)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var unsure: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Color.paperEdge.frame(height: 1)
-            Text("I'm not sure about \(proposal.unsure.count)").font(.heading).accessibilityAddTraits(.isHeader)
-            ForEach(proposal.unsure) { doubt in
-                let isIn = draft.addedIn.contains(doubt.id)
-                HStack(spacing: 12) {
-                    AssetImage(id: doubt.id, points: 72).frame(width: 72, height: 54).clipShape(.rect(cornerRadius: 5))
-                    Text(doubt.reason).font(.small).foregroundStyle(Color.inkSoft).frame(maxWidth: .infinity, alignment: .leading)
-                    Button(isIn ? "Take out" : "Add") { draft.addedIn.formSymmetricDifference([doubt.id]) }.buttonStyle(.quiet)
-                }
-            }
-        }
-    }
-
-    private var leftText: String {
-        switch draft.leftOut.count {
-        case 0: "Click a photo to leave it out."
-        case 1: "1 photo left out. Click it to put it back."
-        case let count: "\(count) photos left out. Click one to put it back."
-        }
     }
 
     /// Two quick clicks mustn't make two albums.
@@ -187,43 +153,10 @@ struct OpenAlbum: View {
     }
 }
 
-extension Chapter {
-    var name: String {
-        switch length {
-        case .day: start.formatted(.dateTime.weekday(.wide).month(.wide).day())
-        case .month: start.formatted(.dateTime.month(.wide).year())
-        case .year: start.formatted(.dateTime.year())
-        }
-    }
-}
-
 extension Proposal {
     var kindPhrase: String {
         guard addsTo == nil else { return kindName }
         return kind == .activity ? "an activity" : "a \(kindName)"
-    }
-}
-
-/// Deletes a face for good, so it asks first.
-struct ForgetButton: View {
-    var person: Proposal
-    /// Quieter, for a page with a lot of people on it.
-    var isAside = false
-    @Environment(LibraryModel.self) private var library
-    @State private var isAsking = false
-
-    var body: some View {
-        Button { isAsking = true } label: {
-            if isAside { Text("Don't group them").font(.small).foregroundStyle(Color.inkMute).frame(minHeight: 44).contentShape(.rect) } else {
-                Text("Don't group this person").font(.small.italic()).foregroundStyle(Color.rose).frame(minHeight: 44).contentShape(.rect)
-            }
-        }
-            .buttonStyle(.plain).accessibilityIdentifier("forget")
-            .confirmationDialog("Don't group this person?", isPresented: $isAsking) {
-                Button("Delete their face data", role: .destructive) { Task { await library.forget(person) } }
-            } message: {
-                Text("This deletes what I've measured about this face, on all your devices. That can't be undone. With nothing left to recognise them by, I may ask again if they turn up in \(People.fewestPhotos) new photos.")
-            }
     }
 }
 
@@ -233,8 +166,6 @@ struct SettledPage: View {
     var next: [Proposal]
     var open: (String) -> Void
     var close: () -> Void
-    @Environment(LibraryModel.self) private var library
-    @State private var isWorking = false
 
     var body: some View {
         GeometryReader { space in
@@ -266,16 +197,7 @@ struct SettledPage: View {
                 } else {
                     Button("All proposals", action: close).buttonStyle(.primary)
                 }
-                if item.outcome != .forgotten {
-                    Button(item.undoLabel) {
-                        isWorking = true
-                        Task {
-                            await library.undo(item)
-                            isWorking = false
-                        }
-                    }
-                    .buttonStyle(.quiet).disabled(isWorking).accessibilityIdentifier("undo")
-                }
+                UndoButton(item: item)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -293,38 +215,3 @@ struct SettledPage: View {
         }
     }
 }
-
-/// An album that's already in Photos.
-struct AlbumInPhotos: View {
-    var id: String
-    var open: (String) -> Void
-    @Environment(LibraryModel.self) private var library
-    @State private var photos: [String] = []
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                if let album {
-                    HStack(alignment: .firstTextBaseline, spacing: 20) {
-                        Text(album.title).font(.display).accessibilityAddTraits(.isHeader)
-                        Text("\(album.count.formatted()) photo\(album.count == 1 ? "" : "s"), in Photos").font(.small).foregroundStyle(Color.inkMute)
-                    }
-                    if let more = library.proposals.first(where: { $0.addsTo?.album == id }) {
-                        Button("\(more.sure.count.formatted()) new to look over") { open(more.id) }.buttonStyle(.quiet)
-                    }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 6)], spacing: 6) {
-                        ForEach(photos, id: \.self) { AssetImage(id: $0, points: 240).aspectRatio(4 / 3, contentMode: .fit).clipShape(.rect(cornerRadius: 6)) }
-                    }
-                } else {
-                    Text("This album isn't in Photos any more.").foregroundStyle(Color.inkMute)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(EdgeInsets(top: 0, leading: 40, bottom: 44, trailing: 40))
-        }
-        .task(id: album) { photos = await Task.detached { [id] in PhotoLibrary.photos(inAlbum: id) }.value }
-    }
-
-    private var album: LibraryModel.Made? { library.made.first { $0.id == id } }
-}
-#endif

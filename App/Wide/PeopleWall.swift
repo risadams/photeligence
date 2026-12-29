@@ -1,4 +1,3 @@
-#if os(macOS)
 import Albums
 import Faces
 import SwiftUI
@@ -12,17 +11,22 @@ struct PeopleWall: View {
     var body: some View {
         if library.strangers.isEmpty, library.namedPeople.isEmpty {
             // Nobody to show yet, so the settings are the page.
-            PeopleView()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    title
+                    VStack(alignment: .leading, spacing: 20) { FaceSettings(); FacePrivacy() }.frame(maxWidth: 560, alignment: .leading)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(EdgeInsets(top: 0, leading: 40, bottom: 44, trailing: 40))
+            }
         } else {
             GeometryReader { space in
                 let isWide = space.size.width >= 860
                 let layout = isWide ? AnyLayout(HStackLayout(alignment: .top, spacing: 48)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 36))
                 ScrollView {
                     VStack(alignment: .leading, spacing: 28) {
-                        HStack(alignment: .firstTextBaseline, spacing: 20) {
-                            Text("People").font(.display).accessibilityAddTraits(.isHeader)
-                            Text("Name someone once and they get their own album.").font(.small).foregroundStyle(Color.inkMute)
-                        }
+                        title
                         layout {
                             VStack(alignment: .leading, spacing: 32) {
                                 if !library.strangers.isEmpty { strangers }
@@ -38,6 +42,13 @@ struct PeopleWall: View {
                     .padding(EdgeInsets(top: 0, leading: 40, bottom: 44, trailing: 40))
                 }
             }
+        }
+    }
+
+    private var title: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 20) {
+            Text("People").font(.display).accessibilityAddTraits(.isHeader)
+            Text("Name someone once and they get their own album.").font(.small).foregroundStyle(Color.inkMute)
         }
     }
 
@@ -101,11 +112,3 @@ struct PeopleWall: View {
         }
     }
 }
-
-extension FaceModel {
-    /// The clearest look at someone.
-    func face(of proposal: String) -> Proposal.Face? {
-        groups.filter { $0.person.proposal == proposal }.flatMap(\.sure).max { $0.face.quality < $1.face.quality }.map { .init(photo: $0.photo, box: $0.face.box) }
-    }
-}
-#endif

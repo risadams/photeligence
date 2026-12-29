@@ -66,6 +66,8 @@ final class LibraryModel {
     private(set) var facesDone = 0
     private(set) var skipped = 0
     var problem: String?
+    /// Whether a sheet is up. Only the sheet can show a problem then.
+    var isCovered = false
     let sharing: SharingModel
     let faces: FaceModel
 

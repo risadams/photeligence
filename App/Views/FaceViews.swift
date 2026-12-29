@@ -28,21 +28,6 @@ struct FaceImage: View {
     }
 }
 
-struct PeopleRow: View {
-    @Environment(LibraryModel.self) private var library
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("People").font(.heading)
-            Text(library.facesStatus).font(.small).foregroundStyle(Color.inkMute)
-            if library.faces.isOn, library.hasLooked, library.facesDone < library.total {
-                FaceProgress().padding(.top, 6)
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
 struct FaceProgress: View {
     @Environment(LibraryModel.self) private var library
 
@@ -54,33 +39,10 @@ struct FaceProgress: View {
     }
 }
 
-struct PeopleView: View {
-    @Environment(LibraryModel.self) private var library
-
-    var body: some View {
-        Page(alignment: .top) {
-            Text("People").font(.display)
-            FaceSettings()
-            if !library.namedPeople.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("People you've named").font(.heading).accessibilityAddTraits(.isHeader)
-                    ForEach(library.namedPeople, id: \.proposal) { person in
-                        HStack {
-                            Text(person.title)
-                            Spacer()
-                            Text("\(person.added.count.formatted()) photos").font(.count).foregroundStyle(Color.inkMute)
-                        }
-                        Rule()
-                    }
-                }
-            }
-            FacePrivacy()
-        }
-    }
-}
-
 /// Turning matching and name suggestions on, and how it's going.
 struct FaceSettings: View {
+    /// For a page that has other settings on it too.
+    var isBrief = false
     @Environment(LibraryModel.self) private var library
 
     var body: some View {
@@ -88,24 +50,31 @@ struct FaceSettings: View {
         Group {
             VStack(alignment: .leading, spacing: 4) {
                 Toggle("Match faces", isOn: Binding(get: { faces.isOn }, set: { on in Task { await library.matchFaces(on) } }))
-                    .font(.heading).frame(minHeight: 44).accessibilityIdentifier("match faces")
-                Text(explanation(faces)).foregroundStyle(Color.inkSoft)
+                    .font(isBrief ? .text : .heading).frame(minHeight: 44).accessibilityIdentifier("match faces")
+                Text(explanation(faces)).font(isBrief ? .small : .text).foregroundStyle(isBrief ? Color.inkMute : .inkSoft)
             }
             if faces.isOn {
                 VStack(alignment: .leading, spacing: 8) {
                     if library.facesDone < library.total { FaceProgress() }
-                    Text(library.facesStatus).foregroundStyle(Color.inkSoft).accessibilityIdentifier("faces status")
-                    if let news = library.facesNews { Text(news).foregroundStyle(Color.inkSoft).accessibilityIdentifier("faces news") }
+                    Group {
+                        Text(library.facesStatus).accessibilityIdentifier("faces status")
+                        if let news = library.facesNews { Text(news).accessibilityIdentifier("faces news") }
+                    }
+                    .font(isBrief ? .small : .text).foregroundStyle(Color.inkSoft)
                 }
+                .padding(.vertical, isBrief ? 6 : 0)
                 VStack(alignment: .leading, spacing: 4) {
                     Toggle("Suggest names from Contacts", isOn: Binding(get: { faces.suggestsNames }, set: { on in Task { await library.suggestNames(on) } }))
-                        .font(.heading).frame(minHeight: 44).accessibilityIdentifier("suggest names")
-                    Text(faces.suggestsNames
+                        .font(isBrief ? .text : .heading).frame(minHeight: 44).accessibilityIdentifier("suggest names")
+                    Text(isBrief && faces.suggestsNames
+                        ? "You still confirm each name. Contacts is never changed."
+                        : faces.suggestsNames
                         ? "If a face looks like one of your contact photos, I'll suggest that name. You still confirm it, and Contacts is never changed."
-                        : "Compares faces with your contact photos and suggests a name. Contacts is never changed.").foregroundStyle(Color.inkSoft)
+                        : "Compares faces with your contact photos and suggests a name. Contacts is never changed.")
+                        .font(isBrief ? .small : .text).foregroundStyle(isBrief ? Color.inkMute : .inkSoft)
                     if faces.contactAccess == .denied {
                         Text("This device doesn't let Photeligence see Contacts. You can allow it in Settings, under Privacy & Security.")
-                            .foregroundStyle(Color.inkSoft).accessibilityIdentifier("contacts denied")
+                            .font(isBrief ? .small : .text).foregroundStyle(Color.inkSoft).accessibilityIdentifier("contacts denied")
                     } else if faces.suggestsNames, faces.contactAccess == .notAsked {
                         Button("Allow Contacts on this device") { Task { await library.allowContacts() } }.buttonStyle(.quiet)
                     }
@@ -116,7 +85,7 @@ struct FaceSettings: View {
 
     private func explanation(_ faces: FaceModel) -> String {
         if faces.isOn {
-            "Groups photos of the same person, so you name them once and get an album of them. Each device does its own matching."
+            "Groups photos of the same person, so you name them once and get an album of them." + (isBrief ? "" : " Each device does its own matching.")
         } else if faces.hasData {
             "Paused on all your devices, so no new faces get matched. Everything already matched stays, and matching picks up again when you turn this back on."
         } else {
@@ -127,6 +96,7 @@ struct FaceSettings: View {
 
 /// What leaves the device, and how to delete what never does.
 struct FacePrivacy: View {
+    var isBrief = false
     @Environment(LibraryModel.self) private var library
     @State private var isAsking = false
     @State private var isDeleted = false
@@ -135,9 +105,9 @@ struct FacePrivacy: View {
         let faces = library.faces
         Group {
             VStack(alignment: .leading, spacing: 4) {
-                Text("What's shared").font(.heading).accessibilityAddTraits(.isHeader)
+                if !isBrief { Text("What's shared").font(.heading).accessibilityAddTraits(.isHeader) }
                 Text("Names, albums, your other answers and these two settings sync through your iCloud. Face data never leaves the device that made it, and it's kept out of backups.")
-                    .foregroundStyle(Color.inkSoft)
+                    .font(isBrief ? .small : .text).foregroundStyle(isBrief ? Color.inkMute : .inkSoft)
             }
             if faces.hasData || isDeleted {
                 VStack(alignment: .leading, spacing: 4) {
@@ -162,5 +132,12 @@ struct FacePrivacy: View {
         }
         // Once matching is on again, "deleted" is out of date.
         .onChange(of: faces.isOn) { _, on in if on { isDeleted = false } }
+    }
+}
+
+extension FaceModel {
+    /// The clearest look at someone.
+    func face(of proposal: String) -> Proposal.Face? {
+        groups.filter { $0.person.proposal == proposal }.flatMap(\.sure).max { $0.face.quality < $1.face.quality }.map { .init(photo: $0.photo, box: $0.face.box) }
     }
 }

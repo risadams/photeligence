@@ -12,7 +12,7 @@ final class ApprovalTests: XCTestCase {
     }
 
     private func openFirstProposal(_ app: XCUIApplication) -> XCUIElement {
-        let first = app.descendants(matching: .any).matching(identifier: "proposal").firstMatch
+        let first = app.element("proposal")
         XCTAssertTrue(first.waitForExistence(timeout: 60), "No proposals turned up")
         snap(app, "1 proposals")
         first.tap()
@@ -26,8 +26,10 @@ final class ApprovalTests: XCTestCase {
         app.launch()
         let approve = openFirstProposal(app)
         let before = approve.label
-        app.buttons.matching(identifier: "photo").element(boundBy: 1).tap()
+        let photo = app.buttons.matching(identifier: "photo").element(boundBy: 1), spot = photo.frame
+        photo.tap()
         XCTAssertNotEqual(approve.label, before, "Leaving a photo out should change the count")
+        XCTAssertEqual(photo.frame, spot, "Photos shouldn't move when one is left out")
         snap(app, "2 one left out")
         approve.tap()
         let outcome = app.staticTexts["outcome"]
@@ -56,14 +58,15 @@ final class ApprovalTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         _ = openFirstProposal(app)
-        let title = app.descendants(matching: .any).matching(identifier: "title").firstMatch.value as? String ?? ""
+        let title = app.element("title").value as? String ?? ""
         XCTAssertFalse(title.isEmpty)
         app.buttons["dismiss"].tap()
         XCTAssertTrue(app.staticTexts["outcome"].waitForExistence(timeout: 20))
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "proposal").firstMatch.waitForExistence(timeout: 60))
-        XCTAssertFalse(app.staticTexts[title].exists, "A dismissed proposal came back")
+        XCTAssertTrue(app.element("proposal").waitForExistence(timeout: 60))
+        // It was the first one, so that's where it would be.
+        XCTAssertFalse(app.element("proposal").label.hasPrefix(title), "A dismissed proposal came back")
     }
 
     /// Run this one where a trip was approved and more photos from it have arrived since.
@@ -87,12 +90,9 @@ final class ApprovalTests: XCTestCase {
     /// Needs Apple's built-in model, so it only passes where that's available.
     func testReadsTheWholeLibrary() {
         let app = XCUIApplication()
-        app.launchArguments = ["-readOnBattery", "YES"]
-        app.launch()
-        let row = app.descendants(matching: .any).matching(identifier: "reading").firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 60))
-        row.tap()
-        let finished = app.staticTexts.matching(NSPredicate(format: "identifier == 'status' AND label BEGINSWITH 'All '")).firstMatch
+        app.start(readOnBattery: true)
+        app.openSettings()
+        let finished = app.text("status", startsWith: "All ")
         XCTAssertTrue(finished.waitForExistence(timeout: 420), app.staticTexts["status"].label)
         snap(app, "6 all read")
     }
@@ -111,7 +111,7 @@ final class ApprovalTests: XCTestCase {
         let full = alert.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'full access'")).firstMatch
         XCTAssertTrue(full.exists, alert.debugDescription)
         full.tap()
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "proposal").firstMatch.waitForExistence(timeout: 60))
+        XCTAssertTrue(app.element("proposal").waitForExistence(timeout: 60))
     }
 
     /// Run this one where access to Photos hasn't been granted, with any text size.
@@ -133,40 +133,82 @@ final class ApprovalTests: XCTestCase {
 
     func testGoingBackFromEveryScreen() {
         let app = XCUIApplication()
-        app.launch()
+        app.start()
         let proposals = app.descendants(matching: .any).matching(identifier: "proposal")
         XCTAssertTrue(proposals.firstMatch.waitForExistence(timeout: 60))
-        let rows = [proposals.element(boundBy: 0), proposals.element(boundBy: 1),
-                    app.descendants(matching: .any).matching(identifier: "reading").firstMatch,
-                    app.descendants(matching: .any).matching(identifier: "people").firstMatch, app.staticTexts["About and credits"]]
-        for row in rows + rows {
-            row.tap()
+        for round in 0..<2 {
+            for index in 0..<2 {
+                app.reach(proposals.element(boundBy: index))
+                proposals.element(boundBy: index).tap()
+                XCTAssertTrue(app.buttons["approve"].waitForExistence(timeout: 10))
+                app.goBack()
+            }
+            app.openSettings()
+            app.reach(app.buttons["about"])
+            app.buttons["about"].tap()
             let back = app.navigationBars.buttons.firstMatch
             XCTAssertTrue(back.waitForExistence(timeout: 10))
-            if row == rows.last { snap(app, "15 about") }
+            if round == 0 { snap(app, "15 about") }
             back.tap()
+            XCTAssertTrue(app.staticTexts["status"].waitForExistence(timeout: 10))
+            app.closeSettings()
+            app.showPeople()
+            XCTAssertTrue(app.switches["match faces"].waitForExistence(timeout: 10), "With nobody to show, People is where matching is turned on")
+            app.showProposals()
             XCTAssertTrue(proposals.firstMatch.waitForExistence(timeout: 10))
             XCTAssertEqual(app.state, .runningForeground)
         }
     }
 
+    func testDecidingWorksSideways() {
+        let app = XCUIApplication()
+        app.start()
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let approve = openFirstProposal(app)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        for button in [approve, app.buttons["dismiss"]] {
+            let reachable = expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: button)
+            wait(for: [reachable], timeout: 10)
+        }
+        snap(app, "16 deciding sideways")
+        app.goBack()
+        snap(app, "17 proposals sideways")
+    }
+
+    /// Stepping along has to skip nothing, and come back to where it started.
+    func testSteppingThroughProposals() {
+        let app = XCUIApplication()
+        app.start()
+        _ = openFirstProposal(app)
+        let title = app.element("title"), first = title.value as? String
+        XCTAssertFalse(app.buttons["Previous proposal"].isEnabled)
+        app.buttons["Next proposal"].tap()
+        let changed = expectation(for: NSPredicate { _, _ in MainActor.assumeIsolated { title.exists && title.value as? String != first } }, evaluatedWith: nil)
+        wait(for: [changed], timeout: 10)
+        app.buttons["Previous proposal"].tap()
+        let same = expectation(for: NSPredicate { _, _ in MainActor.assumeIsolated { title.exists && title.value as? String == first } }, evaluatedWith: nil)
+        wait(for: [same], timeout: 10)
+        app.goBack()
+    }
+
     /// Needs Apple's built-in model, and a library with skiing and horses on several days, plus one-off photos of other things.
     func testSuggestsActivities() {
         let app = XCUIApplication()
-        app.launchArguments = ["-readOnBattery", "YES"]
-        app.launch()
-        let row = app.descendants(matching: .any).matching(identifier: "reading").firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 60))
-        row.tap()
-        let finished = app.staticTexts.matching(NSPredicate(format: "identifier == 'status' AND label BEGINSWITH 'All '")).firstMatch
+        app.start(readOnBattery: true)
+        app.openSettings()
+        let finished = app.text("status", startsWith: "All ")
         XCTAssertTrue(finished.waitForExistence(timeout: 420), app.staticTexts["status"].label)
-        app.navigationBars.buttons.firstMatch.tap()
+        app.closeSettings()
+        let activities = app.buttons[app.isPad ? "sidebar Activities" : "show Activities"]
+        XCTAssertTrue(activities.waitForExistence(timeout: 20))
+        // Skiing and horses, and not cycling, driving, walking or sledding.
+        XCTAssertTrue(activities.label.hasSuffix("2"), activities.label)
+        if !app.isPad { for _ in 0..<4 where !activities.isHittable { app.element("show Trips").swipeLeft() } }
+        activities.tap()
         func proposal(_ title: String) -> XCUIElement {
             app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'proposal' AND label BEGINSWITH %@", title)).firstMatch
         }
-        XCTAssertTrue(proposal("Skiing").waitForExistence(timeout: 20))
-        XCTAssertTrue(proposal("Horses").exists)
-        for title in ["Cycling", "Driving", "Walking", "Sledding"] { XCTAssertFalse(proposal(title).exists, "\(title) shouldn't be suggested") }
+        app.reach(proposal("Skiing"))
         snap(app, "10 activities")
         proposal("Skiing").tap()
         let approve = app.buttons["approve"]
@@ -177,12 +219,14 @@ final class ApprovalTests: XCTestCase {
         XCTAssertTrue(outcome.waitForExistence(timeout: 20))
         XCTAssertTrue(outcome.label.hasPrefix("Album created"), outcome.label)
         snap(app, "12 skiing created")
+        app.goBack()
+        app.reach(proposal("Horses"))
     }
 
     func testReadingScreen() {
         let app = XCUIApplication()
         app.launch()
-        let row = app.descendants(matching: .any).matching(identifier: "reading").firstMatch
+        let row = app.element("reading")
         XCTAssertTrue(row.waitForExistence(timeout: 60))
         row.tap()
         XCTAssertTrue(app.staticTexts["status"].waitForExistence(timeout: 10))

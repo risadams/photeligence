@@ -52,16 +52,54 @@ extension Font {
     }
 }
 
+/// A pill painted in one stroke, so its edge wanders a little. The same every time it's drawn.
+struct InkStroke: Shape {
+    func path(in rect: CGRect) -> Path {
+        let reach: CGFloat = 4, inner = rect.insetBy(dx: reach, dy: reach)
+        guard inner.width > 0, inner.height > 0 else { return Path(rect) }
+        let radius = min(inner.width, inner.height) / 2
+        let straight = inner.width - 2 * radius, curve = CGFloat.pi * radius, length = 2 * (straight + curve)
+        let count = max(24, Int(length / 7))
+        // Whole waves, so the ends of the line meet.
+        let waves: [(length: CGFloat, height: CGFloat, start: CGFloat)] = [(236, 1.7, 0.4), (131, 1.3, 2.6), (47, 0.5, 4.1), (19, 0.2, 1.3)]
+        let points = (0..<count).map { index -> CGPoint in
+            let along = length * CGFloat(index) / CGFloat(count)
+            let off = waves.reduce(0) { $0 + $1.height * sin(2 * .pi * (length / $1.length).rounded() * along / length + $1.start) }
+            let out = radius + off
+            switch along {
+            case ..<straight: return CGPoint(x: inner.minX + radius + along, y: inner.midY - out)
+            case ..<(straight + curve):
+                let angle = (along - straight) / radius - .pi / 2
+                return CGPoint(x: inner.maxX - radius + cos(angle) * out, y: inner.midY + sin(angle) * out)
+            case ..<(2 * straight + curve): return CGPoint(x: inner.maxX - radius - (along - straight - curve), y: inner.midY + out)
+            default:
+                let angle = (along - 2 * straight - curve) / radius + .pi / 2
+                return CGPoint(x: inner.minX + radius + cos(angle) * out, y: inner.midY + sin(angle) * out)
+            }
+        }
+        func middle(_ a: CGPoint, _ b: CGPoint) -> CGPoint { CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2) }
+        return Path { path in
+            path.move(to: middle(points[count - 1], points[0]))
+            for index in 0..<count { path.addQuadCurve(to: middle(points[index], points[(index + 1) % count]), control: points[index]) }
+            path.closeSubpath()
+        }
+    }
+}
+
 struct PrimaryButton: ButtonStyle {
+    /// As wide as it's allowed to be, for a phone.
+    var isWide = false
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.text.weight(.medium))
+            .multilineTextAlignment(.center)
             .foregroundStyle(Color.onRose)
-            .padding(.horizontal, 20)
-            .frame(minHeight: 48)
-            .background(Color.rose.opacity(configuration.isPressed ? 0.8 : isEnabled ? 1 : 0.4), in: .rect(cornerRadius: 4))
+            .padding(.horizontal, 28)
+            .padding(.vertical, 12)
+            .frame(maxWidth: isWide ? .infinity : nil, minHeight: 54)
+            .background(Color.rose.opacity(configuration.isPressed ? 0.8 : isEnabled ? 1 : 0.4), in: InkStroke())
             .contentShape(.rect)
     }
 }
@@ -76,22 +114,11 @@ struct TextButton: ButtonStyle {
     }
 }
 
-extension ButtonStyle where Self == PrimaryButton { static var primary: PrimaryButton { .init() } }
-extension ButtonStyle where Self == TextButton { static var quiet: TextButton { .init() } }
-
-struct TagLabel: View {
-    var text: String
-    var tone: Color
-
-    var body: some View {
-        Text(text)
-            .font(.small)
-            .foregroundStyle(Color.ink)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
-            .background(tone.opacity(0.22), in: .rect(cornerRadius: 6))
-    }
+extension ButtonStyle where Self == PrimaryButton {
+    static var primary: PrimaryButton { .init() }
+    static var primaryWide: PrimaryButton { .init(isWide: true) }
 }
+extension ButtonStyle where Self == TextButton { static var quiet: TextButton { .init() } }
 
 struct Rule: View {
     var body: some View {

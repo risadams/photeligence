@@ -1,4 +1,3 @@
-#if os(macOS)
 import Albums
 import SwiftUI
 
@@ -22,7 +21,7 @@ struct Wall: View {
                     Text(kind?.plural ?? "Proposals").font(.display).accessibilityAddTraits(.isHeader)
                     Text("Nothing goes into Photos until you say so.").font(.small).foregroundStyle(Color.inkMute)
                 }
-                if kind == nil, !(library.strangers.isEmpty && justNamed.isEmpty) { faces }
+                if kind == nil, !(library.strangers.isEmpty && library.justNamed.isEmpty) { faces }
                 if albums.isEmpty, kind != nil || library.strangers.isEmpty { NothingYet().frame(maxWidth: 520, alignment: .leading) }
                 if width > 0, !albums.isEmpty { cards }
                 if !answered.isEmpty { answers }
@@ -34,38 +33,31 @@ struct Wall: View {
     }
 
     private var albums: [Proposal] { library.proposals.filter { !$0.isStranger && (kind == nil || $0.kind == kind) } }
-    private var justNamed: [LibraryModel.Settled] { library.dealtWith.filter { $0.proposal.face != nil && $0.wentIn } }
     private var answered: [LibraryModel.Settled] {
         library.dealtWith.filter { item in kind == nil ? !(item.proposal.face != nil && item.wentIn) : item.proposal.kind == kind }.reversed()
     }
 
     private var faces: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        // Where two wouldn't fit side by side, names go under the faces, and three do.
+        let isNarrow = width < 532
+        let layout = isNarrow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
-                Text(facesTitle).font(.heading).accessibilityAddTraits(.isHeader)
+                Text(library.facesTitle(most: mostFaces)).font(.heading).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if library.strangers.count > mostFaces { Button("See all \(library.strangers.count)", action: showPeople).buttonStyle(.quiet) }
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 250, maximum: 420), spacing: 32, alignment: .topLeading)], alignment: .leading, spacing: 20) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: isNarrow ? 140 : 250, maximum: 420), spacing: isNarrow ? 24 : 32, alignment: .topLeading)], alignment: .leading, spacing: 20) {
                 ForEach(library.strangers.prefix(mostFaces)) { person in
-                    HStack(alignment: .top, spacing: 14) {
+                    layout {
                         Button { open(person.id) } label: { FaceImage(face: person.face ?? .init(photo: "", box: .zero)).frame(width: 84, height: 84) }
                             .buttonStyle(.plain).help("See the photos").accessibilityLabel("See the photos")
                         NameField(person: person)
                     }
                 }
-                ForEach(justNamed) { item in JustNamed(item: item) }
+                ForEach(library.justNamed) { item in layout { JustNamed(item: item) } }
             }
-            Color.paperEdge.frame(height: 1).padding(.top, 14)
-        }
-    }
-
-    private var facesTitle: String {
-        switch library.strangers.count {
-        case 0: "Just named"
-        case 1: "This person keeps turning up"
-        case let count where count <= mostFaces: "These \(NumberFormatter.localizedString(from: count as NSNumber, number: .spellOut)) keep turning up"
-        default: "These people keep turning up"
+            if !(albums.isEmpty && answered.isEmpty) { Color.paperEdge.frame(height: 1).padding(.top, 14) }
         }
     }
 
@@ -138,6 +130,11 @@ struct NameField: View {
     @Environment(LibraryModel.self) private var library
     @State private var draft: Draft
     @State private var isWorking = false
+    #if os(macOS)
+    static let height: CGFloat = 38
+    #else
+    static let height: CGFloat = 44
+    #endif
 
     init(person: Proposal) {
         self.person = person
@@ -148,7 +145,8 @@ struct NameField: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("in \(person.sure.count.formatted()) photos").font(.count).foregroundStyle(Color.inkMute)
             TextField("Who's this?", text: $draft.title, prompt: Text("Who's this?").foregroundStyle(Color.inkMute))
-                .textFieldStyle(.plain).font(.heading).frame(height: 38)
+                .textFieldStyle(.plain).font(.heading).frame(minHeight: Self.height)
+                .naming()
                 .overlay(alignment: .bottom) { Color.inkMute.frame(height: 1) }
                 .onSubmit(approve)
                 .accessibilityIdentifier("name")
@@ -170,28 +168,16 @@ struct NameField: View {
     }
 }
 
-/// Someone who was given a name a moment ago, with a way back.
+/// Someone who was given a name a moment ago, with a way back. Laid out by whatever it's in.
 struct JustNamed: View {
     var item: LibraryModel.Settled
-    @Environment(LibraryModel.self) private var library
-    @State private var isWorking = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            if let face = item.proposal.face { FaceImage(face: face).frame(width: 84, height: 84) }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("in Photos").font(.count).foregroundStyle(Color.inkMute)
-                Text(item.proposal.shownTitle).font(.heading).frame(height: 38)
-                Button(item.undoLabel) {
-                    isWorking = true
-                    Task {
-                        await library.undo(item)
-                        isWorking = false
-                    }
-                }
-                .buttonStyle(.quiet).disabled(isWorking)
-            }
+        if let face = item.proposal.face { FaceImage(face: face).frame(width: 84, height: 84) }
+        VStack(alignment: .leading, spacing: 2) {
+            Text("in Photos").font(.count).foregroundStyle(Color.inkMute)
+            Text(item.proposal.shownTitle).font(.heading).frame(minHeight: NameField.height)
+            UndoButton(item: item)
         }
     }
 }
-#endif

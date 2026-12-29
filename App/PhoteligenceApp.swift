@@ -50,7 +50,6 @@ struct RootView: View {
     @Environment(LibraryModel.self) private var library
 
     var body: some View {
-        @Bindable var library = library
         Group {
             if library.readiness == .unsupportedDevice {
                 UnsupportedView()
@@ -67,12 +66,26 @@ struct RootView: View {
         .frame(minWidth: 820, minHeight: 560)
         #endif
         .background(Color.paper.ignoresSafeArea())
-        .alert("Heads up", isPresented: Binding(get: { library.problem != nil }, set: { if !$0 { library.problem = nil } })) {
+        .problemAlert(isHeld: library.isCovered)
+    }
+}
+
+private struct ProblemAlert: ViewModifier {
+    var isHeld: Bool
+    @Environment(LibraryModel.self) private var library
+
+    func body(content: Content) -> some View {
+        content.alert("Heads up", isPresented: Binding(get: { library.problem != nil && !isHeld }, set: { if !$0, !isHeld { library.problem = nil } })) {
             Button("OK") {}
         } message: {
             Text(library.problem ?? "")
         }
     }
+}
+
+extension View {
+    /// Says what went wrong. Sheets need their own, because nothing can be shown from behind one.
+    func problemAlert(isHeld: Bool = false) -> some View { modifier(ProblemAlert(isHeld: isHeld)) }
 }
 
 #if os(macOS)

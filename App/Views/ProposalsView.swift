@@ -1,6 +1,20 @@
 import Albums
 import SwiftUI
 
+/// The app once it can see the photos. The Mac and iPad have room for a wall. An iPhone gets tabs.
+struct ProposalsView: View {
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var width
+
+    var body: some View {
+        // A big iPhone on its side counts as wide too, but it's far too short for the wall.
+        if width == .regular, UIDevice.current.userInterfaceIdiom == .pad { WideView() } else { PhoneTabs() }
+    }
+    #else
+    var body: some View { WideView() }
+    #endif
+}
+
 extension Proposal.Kind {
     var tone: Color {
         switch self {
@@ -11,6 +25,16 @@ extension Proposal.Kind {
         case .activity: .ochre
         }
     }
+
+    var plural: String {
+        switch self {
+        case .trip: "Trips"
+        case .place: "Places"
+        case .holiday: "Holidays"
+        case .person: "People"
+        case .activity: "Activities"
+        }
+    }
 }
 
 extension Proposal {
@@ -19,73 +43,26 @@ extension Proposal {
     var shownTitle: String { title.isEmpty ? "Who's this?" : title }
 }
 
-#if os(iOS)
-struct ProposalsView: View {
-    enum Screen: Hashable { case proposal(String), reading, people, about }
+extension LibraryModel {
+    /// People who don't have a name yet.
+    var strangers: [Proposal] { proposals.filter(\.isStranger) }
 
-    @Environment(LibraryModel.self) private var library
-    @State private var screen: Screen?
+    /// Answered since the app opened, and not back as a proposal.
+    var dealtWith: [Settled] { settled.filter { item in !proposals.contains { $0.id == item.id } } }
 
-    var body: some View {
-        NavigationSplitView {
-            List(selection: $screen) {
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Proposals").font(.display).accessibilityAddTraits(.isHeader)
-                        Text("Nothing goes into Photos until you say so.").font(.small).foregroundStyle(Color.inkMute)
-                    }
-                    .selectionDisabled()
-                    NavigationLink(value: Screen.reading) { ReadingRow() }.accessibilityIdentifier("reading")
-                    ForEach(library.proposals) { proposal in
-                        NavigationLink(value: Screen.proposal(proposal.id)) { ProposalRow(proposal: proposal) }
-                            .accessibilityIdentifier("proposal")
-                    }
-                    if library.proposals.isEmpty { NothingYet().selectionDisabled() }
-                    ForEach(library.dealtWith) { item in
-                        NavigationLink(value: Screen.proposal(item.id)) { ProposalRow(proposal: item.proposal, outcome: item.outcome) }
-                    }
-                    NavigationLink(value: Screen.people) { PeopleRow() }.accessibilityIdentifier("people")
-                    NavigationLink(value: Screen.about) { Text("About and credits").font(.small).foregroundStyle(Color.inkMute) }
-                }
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(Color.paper)
-            .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 460)
-        } detail: {
-            Group {
-                switch screen {
-                case .proposal(let id): OpenedProposal(id: id)
-                case .reading: ReadingView()
-                case .people: PeopleView()
-                case .about: AboutView()
-                case nil: Text("Pick a proposal to see what's in it.").foregroundStyle(Color.inkMute)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.paper)
+    /// People given a name since the app opened.
+    var justNamed: [Settled] { dealtWith.filter { $0.proposal.face != nil && $0.wentIn } }
+
+    /// Above the faces that need a name. `most` is how many are shown.
+    func facesTitle(most: Int) -> String {
+        switch strangers.count {
+        case 0: "Just named"
+        case 1: "This person keeps turning up"
+        case let count where count <= most: "These \(NumberFormatter.localizedString(from: count as NSNumber, number: .spellOut)) keep turning up"
+        default: "These people keep turning up"
         }
     }
 }
-
-/// A proposal, or what came of it.
-struct OpenedProposal: View {
-    var id: String
-    @Environment(LibraryModel.self) private var library
-
-    var body: some View {
-        if let proposal = library.proposals.first(where: { $0.id == id }) {
-            ProposalDetail(proposal: proposal).id(id)
-        } else if let item = library.outcome(of: id) {
-            SettledDetail(item: item)
-        } else {
-            Text("This proposal has changed. Pick it again from the list.").foregroundStyle(Color.inkMute).padding()
-        }
-    }
-}
-#endif
 
 struct NothingYet: View {
     @Environment(LibraryModel.self) private var library
@@ -102,11 +79,6 @@ struct NothingYet: View {
     }
 }
 
-extension LibraryModel {
-    /// Answered since the app opened, and not back as a proposal.
-    var dealtWith: [Settled] { settled.filter { item in !proposals.contains { $0.id == item.id } } }
-}
-
 struct ProposalRow: View {
     var proposal: Proposal
     var outcome: LibraryModel.Outcome?
@@ -117,7 +89,7 @@ struct ProposalRow: View {
                 if let face = proposal.face {
                     FaceImage(face: face).frame(width: 80, height: 80).frame(width: 104)
                 } else {
-                    AssetImage(id: cover, points: 116).frame(width: 104, height: 80).clipShape(.rect(cornerRadius: 8))
+                    AssetImage(id: proposal.sure.spread(3).first ?? "", points: 116).frame(width: 104, height: 80).clipShape(.rect(cornerRadius: 8))
                 }
             }
             .opacity(outcome == nil ? 1 : 0.45)
@@ -130,8 +102,6 @@ struct ProposalRow: View {
         .padding(.vertical, 6)
         .accessibilityElement(children: .combine)
     }
-
-    private var cover: String { proposal.sure.isEmpty ? "" : proposal.sure[proposal.sure.count / 2] }
 
     private var note: String {
         switch outcome {
