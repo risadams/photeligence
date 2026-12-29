@@ -7,7 +7,7 @@ extension Proposal {
         case .trip: .sepia
         case .place: .teal
         case .holiday: .plum
-        case .person: .rose
+        case .person: .moss
         case .activity: .ochre
         }
     }

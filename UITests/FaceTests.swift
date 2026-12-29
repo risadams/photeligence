@@ -149,7 +149,8 @@ final class FaceTests: XCTestCase {
         XCTAssertEqual(strangers.count, 0)
     }
 
-    /// Needs access to Contacts, with photos there of two of the three people.
+    /// Needs access to Contacts, with photos there of two of the three people. The third person's photos are all from 2026,
+    /// and the other two people's are from other years, which is how the test tells who it's looking at.
     func testSuggestsNamesFromContacts() {
         turnOnAndWait()
         openStranger()
@@ -164,13 +165,13 @@ final class FaceTests: XCTestCase {
         for index in 0..<3 {
             strangers.element(boundBy: index).tap()
             let guess = app.staticTexts["guess"]
-            let count = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Sure about'")).firstMatch.label
-            if guess.waitForExistence(timeout: index == 0 ? 15 : 3) { guesses[guess.label] = count }
+            let reason = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This face is in'")).firstMatch.label
+            if guess.waitForExistence(timeout: index == 0 ? 15 : 3) { guesses[guess.label] = reason }
             snap("4 guess \(index)")
             back()
         }
         XCTAssertEqual(guesses.count, 2, "\(guesses)")
-        XCTAssertFalse(guesses.values.contains("Sure about 11"), "The third person isn't in Contacts: \(guesses)")
+        XCTAssertFalse(guesses.values.contains { $0.contains("2026") }, "The third person isn't in Contacts: \(guesses)")
         for index in 0..<3 {
             strangers.element(boundBy: index).tap()
             if app.buttons["use guess"].waitForExistence(timeout: 3) { break }

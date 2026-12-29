@@ -107,9 +107,20 @@ struct SharingSettings: View {
 }
 
 struct AboutView: View {
+    private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+
     var body: some View {
         Page {
-            Text("About and credits").font(.display)
+            HStack(spacing: 16) {
+                Image(.mark).resizable().frame(width: 72, height: 72).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Photeligence").font(.display).accessibilityAddTraits(.isHeader)
+                    Text("Version \(Self.version)").font(.count).foregroundStyle(Color.inkMute)
+                }
+            }
+            Text("Your own devices read your photos, using Apple's built-in model. Place names are looked up on the device too. No account, and no map service.")
+                .foregroundStyle(Color.inkSoft)
+            Rule()
             credit("Place names", "Towns from GeoNames, used under the Creative Commons Attribution 4.0 licence. Neighbourhoods and districts were left out.", "https://www.geonames.org")
             credit("Park outlines", "From the US National Park Service, simplified.", "https://www.nps.gov")
             credit("Activity check", "SigLIP 2 by Google, used under the Apache 2.0 licence. Changed: only its image half is here, compressed.", "https://huggingface.co/google/siglip2-base-patch16-224")
@@ -122,7 +133,7 @@ struct AboutView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(name).font(.heading)
             Text(text).foregroundStyle(Color.inkSoft)
-            Link(link.replacing("https://", with: "").replacing("www.", with: ""), destination: URL(string: link)!).font(.small)
+            Link(link.replacing("https://", with: "").replacing("www.", with: ""), destination: URL(string: link)!).font(.small).foregroundStyle(Color.rose)
         }
     }
 }

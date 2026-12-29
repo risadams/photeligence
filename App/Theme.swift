@@ -10,12 +10,15 @@ extension Color {
     static let ink = ink(0x1A1614, dark: 0xF4ECDD)
     static let inkSoft = ink(0x3A322C, dark: 0xDDD1BB)
     static let inkMute = ink(0x6B625A, dark: 0xA89E8F)
+    /// Only for things that can be tapped.
     static let rose = ink(0xCB0162, dark: 0xE24A8A)
     static let onRose = ink(0xFAF6EF, dark: 0x1A1614)
     static let teal = ink(0x1A5B6E, dark: 0x5BA3B8)
     static let plum = ink(0x6B3A6E, dark: 0xB183B5)
     static let sepia = ink(0x8A5A3C, dark: 0xB8875F)
     static let ochre = ink(0x8A5C00, dark: 0xD9A13F)
+    static let moss = ink(0x4D7C43, dark: 0x7FAE6A)
+    static let printPaper = ink(0xFFFDF8, dark: 0xE9E0CF)
 
     private static func ink(_ light: UInt32, dark: UInt32) -> Color {
         func parts(_ hex: UInt32) -> (CGFloat, CGFloat, CGFloat) {

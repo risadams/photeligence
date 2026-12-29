@@ -114,6 +114,23 @@ final class ApprovalTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "proposal").firstMatch.waitForExistence(timeout: 60))
     }
 
+    /// Run this one where access to Photos hasn't been granted, with any text size.
+    func testFirstScreenWorksSideways() {
+        let app = XCUIApplication()
+        app.launch()
+        let allow = app.buttons["allow"]
+        XCTAssertTrue(allow.waitForExistence(timeout: 20))
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for (index, way) in [UIDeviceOrientation.portrait, .landscapeLeft].enumerated() {
+            XCUIDevice.shared.orientation = way
+            _ = app.wait(for: .runningForeground, timeout: 2)
+            snap(app, "1\(index + 3) \(way == .portrait ? "upright" : "sideways")")
+            for _ in 0..<8 where !allow.isHittable { app.swipeUp() }
+            XCTAssertTrue(allow.isHittable, "The button has to be reachable")
+            snap(app, "1\(index + 3)b button")
+        }
+    }
+
     func testGoingBackFromEveryScreen() {
         let app = XCUIApplication()
         app.launch()
@@ -126,6 +143,7 @@ final class ApprovalTests: XCTestCase {
             row.tap()
             let back = app.navigationBars.buttons.firstMatch
             XCTAssertTrue(back.waitForExistence(timeout: 10))
+            if row == rows.last { snap(app, "15 about") }
             back.tap()
             XCTAssertTrue(proposals.firstMatch.waitForExistence(timeout: 10))
             XCTAssertEqual(app.state, .runningForeground)

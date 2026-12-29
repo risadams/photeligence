@@ -151,6 +151,7 @@ struct SettledDetail: View {
 
     var body: some View {
         Page {
+            if item.wentIn, !item.ids.isEmpty { InkedPrints(ids: item.ids) }
             Text(item.proposal.shownTitle).font(.display)
             Text(message).foregroundStyle(Color.inkSoft).accessibilityIdentifier("outcome")
             if item.outcome != .forgotten { Button(undoLabel) {

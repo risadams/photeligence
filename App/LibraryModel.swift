@@ -29,6 +29,12 @@ final class LibraryModel {
         var ids: [String]
         /// The decision this changed, when it isn't the proposal's own: a second group given a name that's in use.
         var decision: String?
+        var wentIn: Bool {
+            switch outcome {
+            case .created, .added: true
+            case .dismissed, .forgotten: false
+            }
+        }
         /// Which people were linked to which decision before that.
         var links: [String: String?] = [:]
         var id: String { proposal.id }
