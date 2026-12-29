@@ -72,13 +72,14 @@ final class SharingModel {
 
     // MARK: Sending
 
-    func send(readings: [String: SavedReading], decisions: [Decision], settings: SharedSettings) async {
+    func send(readings: [String: SavedReading], decisions: [Decision], wishes: [Wish], settings: SharedSettings) async {
         guard isOn, let courier, !isPosting else { return }
         isPosting = true
         defer { isPosting = false }
         let unsent = await mailbox.unsent(readings: readings, decisions: decisions)
         let newSettings = await mailbox.isUnsent(settings) ? settings : nil
-        guard !unsent.readings.isEmpty || !unsent.decisions.isEmpty || newSettings != nil else { return }
+        let newWishes = await mailbox.unsent(wishes)
+        guard !unsent.readings.isEmpty || !unsent.decisions.isEmpty || !newWishes.isEmpty || newSettings != nil else { return }
         let ids = Set(unsent.readings.map(\.id)).union(unsent.decisions.flatMap { $0.offered.union($0.added).union([$0.album].compactMap(\.self)) })
         let cloud = await Task.detached(priority: .utility) { PhotoLibrary.cloudIDs(for: Array(ids)) }.value
 
@@ -86,10 +87,15 @@ final class SharingModel {
         let decided = unsent.decisions.filter { $0.album == nil || cloud[$0.album!] != nil }
         let read = unsent.readings.filter { cloud[$0.id] != nil }
         do {
-            if !decided.isEmpty || newSettings != nil {
-                var parcel = Parcel(device: device, readings: [], decisions: decided, cloud: cloud)
+            // A device with an older version of the app can't open what's about described albums, so that goes separately.
+            let described = decided.filter { $0.kind == .described }, others = decided.filter { $0.kind != .described }
+            if !others.isEmpty || newSettings != nil {
+                var parcel = Parcel(device: device, readings: [], decisions: others, cloud: cloud)
                 parcel.settings = newSettings
                 try await mailbox.post(parcel, readings: [])
+            }
+            if !described.isEmpty || !newWishes.isEmpty {
+                try await mailbox.post(Parcel(device: device, readings: [], decisions: described, wishes: newWishes, cloud: cloud), readings: [])
             }
             for start in stride(from: 0, to: read.count, by: 100) {
                 let some = Array(read[start..<min(start + 100, read.count)])

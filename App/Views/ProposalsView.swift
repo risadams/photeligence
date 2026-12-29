@@ -18,6 +18,7 @@ struct ProposalsView: View {
 extension Proposal.Kind {
     var tone: Color {
         switch self {
+        case .described: .ink
         case .trip: .sepia
         case .place: .teal
         case .holiday: .plum
@@ -28,6 +29,7 @@ extension Proposal.Kind {
 
     var plural: String {
         switch self {
+        case .described: "You asked for"
         case .trip: "Trips"
         case .place: "Places"
         case .holiday: "Holidays"
@@ -39,7 +41,7 @@ extension Proposal.Kind {
 
 extension Proposal {
     var tone: Color { kind.tone }
-    var kindName: String { addsTo == nil ? kind.rawValue : "more for an album" }
+    var kindName: String { addsTo != nil ? "more for an album" : kind == .described ? "you asked for this" : kind.rawValue }
     var shownTitle: String { title.isEmpty ? "Who's this?" : title }
 }
 
@@ -73,7 +75,7 @@ struct NothingYet: View {
         } else {
             Text(library.isReading
                 ? "No trips or places to suggest yet. Holidays and activities turn up as I read."
-                : "Nothing to suggest right now. New trips, places, holidays and activities will show up here.")
+                : "Nothing to suggest right now. New trips, places, holidays and activities will show up here. You can also describe an album yourself.")
                 .foregroundStyle(Color.inkMute)
         }
     }
@@ -88,6 +90,9 @@ struct ProposalRow: View {
             Group {
                 if let face = proposal.face {
                     FaceImage(face: face).frame(width: 80, height: 80).frame(width: 104)
+                } else if proposal.sure.isEmpty {
+                    // Described, and given up on before anything turned up.
+                    Image(systemName: "pencil.line").font(.system(size: 20)).foregroundStyle(Color.inkMute).frame(width: 104, height: 80).background(Color.paperDeep, in: .rect(cornerRadius: 8))
                 } else {
                     AssetImage(id: proposal.sure.spread(3).first ?? "", points: 116).frame(width: 104, height: 80).clipShape(.rect(cornerRadius: 8))
                 }
@@ -106,7 +111,7 @@ struct ProposalRow: View {
     private var note: String {
         switch outcome {
         case .created, .added: "in Photos"
-        case .dismissed: "dismissed"
+        case .dismissed: proposal.kind == .described && proposal.addsTo == nil ? "stopped" : "dismissed"
         case .forgotten: "face data deleted"
         case nil: proposal.photoCount
         }

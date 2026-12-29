@@ -43,6 +43,7 @@ extension LibraryModel.Settled {
         case .created(let count): "Album created with \(count) photo\(count == 1 ? "" : "s"). If you use iCloud Photos, it will reach your other devices too."
         case .added(let count): "Added \(count) photo\(count == 1 ? "" : "s") to the album."
         case .dismissed where proposal.kind == .person && proposal.addsTo == nil: "Skipped. Photos wasn't touched. I'll ask again if they turn up in more photos."
+        case .dismissed where proposal.kind == .described && proposal.addsTo == nil: "Stopped. Photos wasn't touched, and I'm not looking for these any more."
         case .dismissed: "Dismissed. Photos wasn't touched, and I won't suggest this one again."
         case .forgotten: "They won't be grouped. What I'd measured about this face is deleted here, and your other devices delete theirs."
         }

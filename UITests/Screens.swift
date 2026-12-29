@@ -17,8 +17,9 @@ extension XCUIApplication {
     }
 
     /// Swipes until something can be tapped, and isn't behind the tab bar.
-    func reach(_ element: XCUIElement) {
-        for _ in 0..<14 where !(element.exists && element.isHittable) { swipeUp(velocity: .slow) }
+    /// - Parameter cover: Something fixed at the bottom of the page. What's behind it counts as tappable, but isn't.
+    func reach(_ element: XCUIElement, above cover: XCUIElement? = nil) {
+        for _ in 0..<14 where !(element.exists && element.isHittable && element.frame.maxY <= cover?.frame.minY ?? .infinity) { swipeUp(velocity: .slow) }
         XCTAssertTrue(element.exists && element.isHittable, "Couldn't get to \(element)")
     }
 
@@ -40,6 +41,12 @@ extension XCUIApplication {
         XCTAssertTrue(back.waitForExistence(timeout: 10))
         back.tap()
         XCTAssertTrue(element("settings").waitForExistence(timeout: 10))
+    }
+
+    /// Opens the page where an album is described.
+    func describe() {
+        element(isPad ? "sidebar New album" : "describe").tap()
+        XCTAssertTrue(element("words").waitForExistence(timeout: 10))
     }
 
     func showPeople() { (isPad ? buttons["sidebar People"] : tabBars.buttons["People"]).tap() }

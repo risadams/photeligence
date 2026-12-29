@@ -69,3 +69,24 @@ public struct DecisionStore: Sendable {
         try JSONEncoder().encode(decisions).write(to: file, options: .atomic)
     }
 }
+
+/// Albums the owner described.
+public struct WishStore: Sendable {
+    private let file: URL
+    public init(folder: URL) { file = folder.appending(path: "wishes-v1.json") }
+
+    public func load() throws -> [Wish] {
+        guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+        return try JSONDecoder().decode([Wish].self, from: Data(contentsOf: file))
+    }
+
+    public func save(_ wishes: [Wish]) throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(wishes).write(to: file, options: .atomic)
+    }
+
+    /// Moves a file that can't be read out of the way, without deleting it.
+    public func setAside() {
+        try? FileManager.default.moveItem(at: file, to: file.deletingPathExtension().appendingPathExtension("unreadable-\(Int(Date.now.timeIntervalSince1970)).json"))
+    }
+}

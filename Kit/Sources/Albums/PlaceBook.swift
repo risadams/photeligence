@@ -104,6 +104,11 @@ public final class PlaceBook: Sendable {
         }
     }
 
+    /// States, provinces and the like that people name on their own: "Vermont", "Ontario", "Scotland".
+    public var regionNames: [String] {
+        Set(towns.lazy.filter { ["US", "CA", "AU", "GB"].contains($0.country) }.map(\.region)).filter(regions.indices.contains).map { regions[$0] }.filter { !$0.isEmpty }
+    }
+
     private static func cell(_ latitude: Double, _ longitude: Double) -> Int {
         let column = (Int(longitude.rounded(.down)) + 540) % 360
         return Int(latitude.rounded(.down)) * 1000 + column

@@ -3,7 +3,7 @@ import Foundation
 
 /// An album the app suggests. Nothing reaches Photos until the owner approves it.
 public struct Proposal: Identifiable, Sendable, Equatable {
-    public enum Kind: String, Codable, Sendable { case trip, place, holiday, person, activity }
+    public enum Kind: String, Codable, Sendable { case trip, place, holiday, person, activity, described }
 
     public struct Unsure: Identifiable, Sendable, Equatable {
         public var id: String
@@ -120,15 +120,22 @@ public enum Proposer {
     }
 
     /// Everything worth suggesting now, given what the owner already decided.
-    /// - Parameter people: Made by the Faces module, when the owner has face matching on.
-    public static func proposals(for photos: [Photo], people: [Proposal] = [], decisions: [Decision] = [], calendar: Calendar = Self.calendar) -> [Proposal] {
+    /// - Parameters:
+    ///   - people: Made by the Faces module, when the owner has face matching on.
+    ///   - wishes: Albums the owner described, with the photos each named person is in.
+    public static func proposals(
+        for photos: [Photo], people: [Proposal] = [], wishes: [Wish] = [], named: [String: Set<String>] = [:], decisions: [Decision] = [],
+        calendar: Calendar = Self.calendar
+    ) -> [Proposal] {
         let sorted = photos.sorted { $0.date < $1.date }
         let homes = Homes(sorted, calendar: calendar)
         let trips = Trips.find(in: sorted, homes: homes, calendar: calendar)
         let places = Places.find(in: sorted, homes: homes, trips: trips, calendar: calendar)
         let holidays = Holidays.find(in: sorted, calendar: calendar)
         let activities = Activities.find(in: sorted, trips: trips, calendar: calendar)
-        return settle((trips + holidays).sorted { $0.latest > $1.latest } + people + places + activities, decisions)
+        // What the owner asked for comes first.
+        let described = WishFinder(people: named, calendar: calendar).proposals(for: wishes, in: sorted)
+        return settle(described + (trips + holidays).sorted { $0.latest > $1.latest } + people + places + activities, decisions)
     }
 
     /// Someone the owner didn't know is worth asking about again after this many new photos.
@@ -149,6 +156,7 @@ public enum Proposer {
             more.addsTo = decision
             // The days it counted were for all of them, not just the new ones.
             if proposal.kind == .activity { more.reason = "I can see \(proposal.title.lowercased()) in these too." }
+            if proposal.kind == .described { more.reason += " These fit too." }
             more.sure.removeAll { decision.offered.contains($0) }
             more.unsure.removeAll { decision.offered.contains($0.id) }
             return more.sure.isEmpty ? nil : more

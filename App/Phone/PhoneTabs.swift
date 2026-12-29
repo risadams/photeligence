@@ -15,11 +15,13 @@ struct PhoneTabs: View {
     private enum Sheet: Identifiable {
         case settings
         case naming([String])
+        case describing(Wish?)
 
         var id: String {
             switch self {
             case .settings: "settings"
             case .naming(let people): "naming \(people.first ?? "")"
+            case .describing(let wish): "describing \(wish?.id ?? "")"
             }
         }
     }
@@ -28,6 +30,7 @@ struct PhoneTabs: View {
     @State private var place = Place.proposals
     @State private var stops: [Place: [Stop]] = [:]
     @State private var sheet: Sheet?
+    @State private var describe = Describer()
     @Namespace private var zoom
 
     var body: some View {
@@ -57,6 +60,7 @@ struct PhoneTabs: View {
                 switch sheet {
                 case .settings: SettingsView(isSheet: true)
                 case .naming(let people): NamingSheet(line: people)
+                case .describing(let wish): NewAlbum(wish: wish, isSheet: true, done: show) { self.sheet = nil }
                 }
             }
             .tint(.rose)
@@ -64,6 +68,9 @@ struct PhoneTabs: View {
             .problemAlert()
         }
         .onChange(of: sheet == nil, initial: true) { _, isClosed in library.isCovered = !isClosed }
+        .onChange(of: describe.request) { if let request = describe.request { sheet = .describing(request.wish) } }
+        .environment(describe)
+        .focusedSceneValue(describe)
     }
 
     private func stack(_ place: Place, _ title: String, @ViewBuilder content: () -> some View) -> some View {
@@ -90,6 +97,15 @@ struct PhoneTabs: View {
     }
 
     private func go(_ stop: Stop) { stops[place, default: []].append(stop) }
+
+    /// What was described: its photos, or the list it's now waiting in.
+    private func show(_ proposal: String?) {
+        sheet = nil
+        place = .proposals
+        guard let proposal else { stops[.proposals] = []; return }
+        if case .proposal(proposal, _) = stops[.proposals]?.last { return }
+        stops[.proposals] = [.proposal(proposal, from: nil)]
+    }
 
     /// Asks about this person first, then the others who are waiting.
     private func name(_ id: String) {

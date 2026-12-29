@@ -53,9 +53,11 @@ public struct SharedSettings: Codable, Sendable, Equatable {
 
 /// What one device sends the others. Never edited once made, so two devices can't overwrite each other.
 public struct Parcel: Codable, Sendable, Equatable, Identifiable {
-    public static let currentVersion = 1
+    /// 2 added albums described in words.
+    public static let currentVersion = 2
 
-    public var version = Parcel.currentVersion
+    /// The oldest version that can open this. An older app leaves it in its inbox until it's updated.
+    public internal(set) var version = 1
     public var id = UUID().uuidString
     public var device: String
     public var date = Date.now
@@ -63,10 +65,14 @@ public struct Parcel: Codable, Sendable, Equatable, Identifiable {
     public var readings: [SavedReading] = []
     public var decisions: [SharedDecision] = []
     public var settings: SharedSettings?
+    /// Nil in parcels from before there were any.
+    public private(set) var wishes: [Wish]?
 
     /// - Parameter cloud: iCloud IDs by local ID, for photos and albums. Readings without one are left out.
-    public init(device: String, readings: [SavedReading], decisions: [Decision], cloud: [String: String]) {
+    public init(device: String, readings: [SavedReading], decisions: [Decision], wishes: [Wish] = [], cloud: [String: String]) {
         self.device = device
+        if !wishes.isEmpty { self.wishes = wishes }
+        if !wishes.isEmpty || decisions.contains(where: { $0.kind == .described }) { version = 2 }
         self.readings = readings.compactMap { reading in
             guard let id = cloud[reading.id] else { return nil }
             var reading = reading
@@ -92,6 +98,7 @@ public struct Parcel: Codable, Sendable, Equatable, Identifiable {
         public var readings: [SavedReading] = []
         public var decisions: [Decision] = []
         public var settings: SharedSettings?
+        public var wishes: [Wish] = []
         /// What mentions photos or albums that haven't reached this device yet. Open it again later.
         public var leftover: Parcel?
     }
@@ -103,7 +110,9 @@ public struct Parcel: Codable, Sendable, Equatable, Identifiable {
         rest.readings = []
         rest.decisions = []
         rest.settings = nil
+        rest.wishes = nil
         opened.settings = settings
+        opened.wishes = wishes ?? []
         for reading in readings {
             guard let ids = local[reading.id], !ids.isEmpty else {
                 rest.readings.append(reading)

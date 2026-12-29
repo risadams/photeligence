@@ -104,7 +104,7 @@ struct SharingSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Toggle("Share with my other devices", isOn: $sharing.isOn).frame(minHeight: 44).accessibilityIdentifier("sharing")
-            Text("What's been read and what you've decided go through your own iCloud, so your devices split the work and don't suggest the same album twice. The photos themselves aren't sent.")
+            Text("What's been read, the albums you've described and what you've decided go through your own iCloud, so your devices split the work and don't suggest the same album twice. The photos themselves aren't sent.")
                 .font(.small).foregroundStyle(Color.inkMute)
             Text(sharing.statusText).font(.small).foregroundStyle(Color.inkSoft).accessibilityIdentifier("sharing status")
         }

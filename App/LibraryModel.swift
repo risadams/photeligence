@@ -57,6 +57,8 @@ final class LibraryModel {
     private(set) var settled: [Settled] = []
     /// Newest first.
     private(set) var made: [Made] = []
+    /// Albums the owner described, on any of their devices.
+    private(set) var wishes: [Wish] = []
     private(set) var hasLooked = false
     private(set) var isReading = false
     private(set) var waitingForPower = false
@@ -79,6 +81,7 @@ final class LibraryModel {
     private let defaults = UserDefaults.standard
     private let log: ReadingLog
     private let store: DecisionStore
+    private let wishStore: WishStore
     private var decisions: [Decision] = []
     private var decisionsLoaded = false
     private var readings: [String: SavedReading] = [:]
@@ -105,6 +108,7 @@ final class LibraryModel {
     init(folder: URL = .applicationSupportDirectory.appending(path: "Photeligence", directoryHint: .isDirectory)) {
         log = ReadingLog(folder: folder)
         store = DecisionStore(folder: folder)
+        wishStore = WishStore(folder: folder)
         sharing = SharingModel(folder: folder)
         faces = FaceModel(folder: folder)
         wantsReading = !defaults.bool(forKey: "readingPaused")
@@ -142,6 +146,10 @@ final class LibraryModel {
             } catch {
                 problem = "I can't read the list of albums you've already dealt with, so I've stopped rather than suggest them again. \(error.localizedDescription)"
                 return
+            }
+            do { wishes = try wishStore.load() } catch {
+                wishStore.setAside()
+                problem = "I couldn't read the albums you've described, so I've put that file aside and started a new list. Albums already in Photos aren't affected."
             }
             readings = await log.load()
             await faces.load()
@@ -228,7 +236,7 @@ final class LibraryModel {
         await faces.regroup(decisions, waits: whileReading)
         do { try await faces.forgetWhoOthersForgot(decisions) } catch { problem = "Some face data couldn't be deleted. \(error.localizedDescription)" }
         guard round == suggestRound else { return }
-        let (photos, readings, decisions, groups) = (photos, readings, decisions, faces.groups)
+        let (photos, readings, decisions, groups, wishes, named) = (photos, readings, decisions, faces.groups, wishes, photosByName)
         let (found, made) = await Task.detached(priority: .userInitiated) {
             let photos = photos.map { photo in
                 var photo = photo
@@ -259,7 +267,7 @@ final class LibraryModel {
                 strangers += 1
                 return strangers <= 5
             }
-            return (Proposer.proposals(for: photos, people: people, decisions: standing), made.sorted { $0.date > $1.date })
+            return (Proposer.proposals(for: photos, people: people, wishes: wishes, named: named, decisions: standing), made.sorted { $0.date > $1.date })
         }.value
         guard round == suggestRound else { return }
         proposals = found
@@ -370,6 +378,62 @@ final class LibraryModel {
         await suggest()
     }
 
+    // MARK: Albums described
+
+    /// Described, with nothing to show for it yet. Newest first.
+    var stillLooking: [Wish] {
+        wishes.filter { wish in !isAnswered(wish) && !proposals.contains { $0.id == wish.id } }.sorted { $0.date > $1.date }
+    }
+
+    private func isAnswered(_ wish: Wish) -> Bool { decisions.contains { $0.proposal == wish.id && !$0.isUndone } }
+
+    /// The library as it stands, for checking a description against.
+    func desk() async -> WishDesk {
+        let (photos, readings, named, book) = (photos, readings, photosByName, book)
+        return await Task.detached(priority: .userInitiated) { WishDesk(photos: photos, readings: readings, named: named, regions: book?.regionNames ?? []) }.value
+    }
+
+    /// Starts looking for what was described, or for something else if the words were changed.
+    /// Returns the proposal's ID, if there's already one to show.
+    func lookFor(_ wish: Wish) async -> String? {
+        var wish = wish
+        // Asking for the same thing twice shouldn't make two albums.
+        if !wishes.contains(where: { $0.id == wish.id }),
+           let same = wishes.first(where: { $0.rules == wish.rules && $0.isEither == wish.isEither && !isAnswered($0) }) { wish.id = same.id }
+        wish.date = .now
+        wishes = Wish.merge([wish], into: wishes)
+        do { try wishStore.save(wishes) } catch { problem = "I couldn't save what you asked for, so I'll have forgotten it next time. \(error.localizedDescription)" }
+        // Shown right away. Going through the whole library for the others takes longer.
+        let desk = await desk()
+        proposals.removeAll { $0.id == wish.id }
+        if let found = desk.finder.proposals(for: [wish], in: desk.photos).first { proposals.insert(found, at: 0) }
+        let unread = Set(photos.lazy.map(\.id).filter { self.needs($0).reading }), rules = wish.rules
+        let isWorthReading = await Task.detached { desk.photos.contains { unread.contains($0.id) && desk.finder.couldFit(rules, $0) } }.value
+        await suggest()
+        // Photos from the right place and time go to the front.
+        if isWorthReading, isReading { restartReading() }
+        Task { await share() }
+        return proposals.contains { $0.id == wish.id } ? wish.id : nil
+    }
+
+    /// Gives up on one that hasn't turned anything up. Can be undone, like any other answer.
+    func stopLooking(for wish: Wish) async {
+        await dismiss(Proposal(id: wish.id, kind: .described, title: wish.title, reason: "", tags: [], sure: [], unsure: [], latest: wish.date))
+    }
+
+    /// The photos each named person is in: the ones that went into their album, and where their face has been found since.
+    private var photosByName: [String: Set<String>] {
+        var all = decisions.filter { $0.kind == .person && !$0.isUndone && $0.album != nil }.reduce(into: [String: Set<String>]()) { all, person in
+            let found = faces.groups.filter { $0.person.proposal == person.proposal }.flatMap { $0.sure.map(\.photo) }
+            all[person.title, default: []].formUnion(person.added.union(found))
+        }
+        // "June" will do for June Miller, unless there are two of them.
+        for (first, whole) in Dictionary(grouping: all.keys.filter { $0.contains(" ") }, by: { String($0.prefix { $0 != " " }) }) where whole.count == 1 && all[first] == nil {
+            all[first] = all[whole[0]]
+        }
+        return all
+    }
+
     // MARK: People
 
     var namedPeople: [Decision] { decisions.filter { $0.kind == .person && !$0.isUndone && $0.album != nil }.sorted { $0.title < $1.title } }
@@ -476,7 +540,7 @@ final class LibraryModel {
     /// Also called when the app is about to be put away.
     func share() async {
         guard decisionsLoaded else { return }
-        await sharing.send(readings: readings, decisions: decisions, settings: faces.settings)
+        await sharing.send(readings: readings, decisions: decisions, wishes: wishes, settings: faces.settings)
     }
 
     private func takeDeliveries() async {
@@ -493,6 +557,10 @@ final class LibraryModel {
                 for reading in new { readings[reading.id] = reading }
                 decisions = Decision.merge(delivery.opened.decisions, into: decisions)
                 try store.save(decisions)
+                if !delivery.opened.wishes.isEmpty {
+                    wishes = Wish.merge(delivery.opened.wishes, into: wishes)
+                    try wishStore.save(wishes)
+                }
                 if !delivery.opened.decisions.isEmpty { faces.decisionsChanged() }
                 if let settings = delivery.opened.settings, try await faces.apply(settings) {
                     engine = nil
@@ -605,7 +673,8 @@ final class LibraryModel {
         await share()
     }
 
-    /// To read, holiday seasons first, because those are the albums that need reading. Then newest first, unless a
+    /// To read, photos from the places and times of what the owner asked for. Then holiday seasons, because those are
+    /// the albums that need reading. Then newest first, unless a
     /// Mac is already doing that. Then an iPhone or iPad starts from the oldest and they meet in the middle.
     /// Faces are always newest first, because each device does all of its own.
     private func waitingAssets() async -> (toRead: [PHAsset], toCheck: [PHAsset]) {
@@ -616,13 +685,17 @@ final class LibraryModel {
         #else
         let oldestFirst = false
         #endif
+        let finder = WishFinder(people: photosByName), asked = wishes.filter { !isAnswered($0) }, photos = photos
         return await Task.detached {
             let calendar = Proposer.calendar
+            let wanted = asked.isEmpty ? [] : Set(photos.filter { photo in unread.contains(photo.id) && asked.contains { finder.couldFit($0.rules, photo) } }.map(\.id))
             let newest = PhotoLibrary.allPhotos().reversed().filter { $0.creationDate != nil }
             let waiting = newest.filter { unread.contains($0.localIdentifier) }
-            let festive = waiting.filter { Holidays.season(for: $0.creationDate!, calendar: calendar) != nil }
-            let rest = waiting.filter { Holidays.season(for: $0.creationDate!, calendar: calendar) == nil }
-            return (oldestFirst ? (festive + rest).reversed() : festive + rest, newest.filter { unchecked.contains($0.localIdentifier) })
+            let first = waiting.filter { wanted.contains($0.localIdentifier) }
+            let others = waiting.filter { !wanted.contains($0.localIdentifier) }
+            let festive = others.filter { Holidays.season(for: $0.creationDate!, calendar: calendar) != nil }
+            let rest = others.filter { Holidays.season(for: $0.creationDate!, calendar: calendar) == nil }
+            return (first + (oldestFirst ? (festive + rest).reversed() : festive + rest), newest.filter { unchecked.contains($0.localIdentifier) })
         }.value
     }
 }

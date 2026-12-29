@@ -37,6 +37,7 @@ struct OpenAlbum: View {
         // A Mac puts the cursor in the first field it finds, with the whole name selected. One stray key would replace it.
         .defaultFocus($isNaming, false)
         .onAppear { if !proposal.isStranger { Task { isNaming = false } } }
+        .onChange(of: proposal.title) { old, new in if draft.title == old { draft.title = new } }
         .onChange(of: proposal.sure, initial: true) { chapters = proposal.chapters(taken: library.taken) }
     }
 
@@ -116,7 +117,10 @@ struct OpenAlbum: View {
                     Button("Use this name") { draft.title = guess }.buttonStyle(.quiet).accessibilityIdentifier("use guess")
                 }
             }
-            Reason(proposal: proposal, draft: draft)
+            VStack(alignment: .leading, spacing: 0) {
+                Reason(proposal: proposal, draft: draft)
+                ChangeWords(proposal: proposal)
+            }
             if let same = library.sameAlbum(for: proposal, draft) {
                 Text("You already have an album called \(same.title). These photos will go in it. If this is someone else, use a different name.")
                     .font(.small).foregroundStyle(Color.inkSoft).accessibilityIdentifier("same name")
@@ -156,7 +160,7 @@ struct OpenAlbum: View {
 extension Proposal {
     var kindPhrase: String {
         guard addsTo == nil else { return kindName }
-        return kind == .activity ? "an activity" : "a \(kindName)"
+        return kind == .described ? kindName : kind == .activity ? "an activity" : "a \(kindName)"
     }
 }
 

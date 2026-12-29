@@ -88,6 +88,7 @@ private struct PhoneAlbum: View {
             .ignoresSafeArea(edges: [.top, .horizontal])
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { decision }
+        .onChange(of: proposal.title) { old, new in if draft.title == old { draft.title = new } }
         .tint(.rose)
     }
 
@@ -117,6 +118,7 @@ private struct PhoneAlbum: View {
                 }
             }
             Reason(proposal: proposal, draft: draft).padding(.top, 6)
+            ChangeWords(proposal: proposal)
         }
         .fixedSize(horizontal: false, vertical: true)
     }

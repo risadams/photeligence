@@ -128,6 +128,14 @@ final class FaceTests: XCTestCase {
         app.start()
         XCTAssertTrue(strangers.firstMatch.waitForExistence(timeout: 60))
         XCTAssertEqual(strangers.count, 1, "Someone named or skipped was asked about again")
+
+        // A name works in a description too.
+        app.describe()
+        app.element("words").typeText("photos of June")
+        let found = expectation(for: NSPredicate(format: "label BEGINSWITH 'See the '"), evaluatedWith: app.buttons["save"])
+        wait(for: [found], timeout: 20)
+        XCTAssertGreaterThanOrEqual(Int(app.buttons["save"].label.filter(\.isNumber)) ?? 0, 10, app.buttons["save"].label)
+        snap("8 described")
     }
 
     func testForgettingPausingAndDeleting() {

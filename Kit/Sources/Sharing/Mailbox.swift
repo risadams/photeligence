@@ -10,6 +10,8 @@ public actor Mailbox {
         /// The date of the newest version shared, by proposal.
         var decisions: [String: Date] = [:]
         var settings: Date?
+        /// The date of the newest version shared, by ID. Nil in files from before there were any.
+        var wishes: [String: Date]?
     }
 
     /// Photos deleted before they reached this device never turn up. Stop looking after this long.
@@ -35,6 +37,8 @@ public actor Mailbox {
          decisions.filter { (ledger.decisions[$0.proposal] ?? .distantPast) < $0.date })
     }
 
+    public func unsent(_ wishes: [Wish]) -> [Wish] { wishes.filter { (ledger.wishes?[$0.id] ?? .distantPast) < $0.date } }
+
     public func isUnsent(_ settings: SharedSettings) -> Bool { settings.date > ledger.settings ?? .distantPast }
 
     /// Queues a parcel. `readings` are the local IDs that went into it.
@@ -43,6 +47,7 @@ public actor Mailbox {
         ledger.readings.formUnion(readings)
         for decision in parcel.decisions { ledger.decisions[decision.proposal] = decision.date }
         if let settings = parcel.settings { ledger.settings = settings.date }
+        note(parcel.wishes ?? [])
         try saveLedger()
     }
 
@@ -81,6 +86,7 @@ public actor Mailbox {
         for opened in parcels.map({ $0.open(local: delivery.local) }) {
             delivery.opened.readings += opened.readings
             delivery.opened.decisions += opened.decisions
+            delivery.opened.wishes += opened.wishes
             if let new = opened.settings { delivery.opened.settings = delivery.opened.settings?.merged(with: new) ?? new }
         }
         return delivery
@@ -93,6 +99,7 @@ public actor Mailbox {
             ledger.decisions[decision.proposal] = max(decision.date, ledger.decisions[decision.proposal] ?? .distantPast)
         }
         if let settings = delivery.opened.settings { ledger.settings = max(settings.date, ledger.settings ?? .distantPast) }
+        note(delivery.opened.wishes)
         try saveLedger()
         for parcel in delivery.parcels {
             if let rest = parcel.open(local: delivery.local).leftover, rest.date.timeIntervalSinceNow > -Self.patience {
@@ -104,6 +111,10 @@ public actor Mailbox {
     }
 
     // MARK: Bookkeeping
+
+    private func note(_ wishes: [Wish]) {
+        for wish in wishes { ledger.wishes = (ledger.wishes ?? [:]).merging([wish.id: wish.date]) { max($0, $1) } }
+    }
 
     func syncState() -> Data? { try? Data(contentsOf: stateFile) }
     func saveSyncState(_ data: Data) throws {

@@ -9,6 +9,8 @@ struct Wall: View {
     var showPeople: () -> Void
 
     @Environment(LibraryModel.self) private var library
+    @Environment(Describer.self) private var describe
+    @AppStorage("listHidden") private var isListHidden = false
     @State private var width: CGFloat = 0
     private let gap: CGFloat = 28
     /// More than this, and the faces would push the albums off the screen.
@@ -20,9 +22,15 @@ struct Wall: View {
                 HStack(alignment: .firstTextBaseline, spacing: 20) {
                     Text(kind?.plural ?? "Proposals").font(.display).accessibilityAddTraits(.isHeader)
                     Text("Nothing goes into Photos until you say so.").font(.small).foregroundStyle(Color.inkMute)
+                    // The sidebar has this too, when it's there.
+                    if isListHidden {
+                        Spacer(minLength: 0)
+                        Button("New album") { describe() }.buttonStyle(.quiet).accessibilityIdentifier("describe")
+                    }
                 }
+                if kind == nil || kind == .described, !library.stillLooking.isEmpty { StillLooking().frame(maxWidth: 640) }
                 if kind == nil, !(library.strangers.isEmpty && library.justNamed.isEmpty) { faces }
-                if albums.isEmpty, kind != nil || library.strangers.isEmpty { NothingYet().frame(maxWidth: 520, alignment: .leading) }
+                if albums.isEmpty, kind != nil || library.strangers.isEmpty, kind != .described { NothingYet().frame(maxWidth: 520, alignment: .leading) }
                 if width > 0, !albums.isEmpty { cards }
                 if !answered.isEmpty { answers }
             }

@@ -3,7 +3,11 @@ import SwiftUI
 
 /// The Mac and iPad: a sidebar, and a wall of proposals that makes use of the space.
 struct WideView: View {
-    enum Screen: Hashable { case proposals, kind(Proposal.Kind), people, reading, album(String) }
+    enum Screen: Hashable {
+        case proposals, kind(Proposal.Kind), people, reading, album(String)
+        /// Describing an album. With an ID, it's changing the words of one described before.
+        case new(String?)
+    }
 
     @Environment(LibraryModel.self) private var library
     @State private var screen = Screen.proposals
@@ -11,6 +15,7 @@ struct WideView: View {
     @State private var opened: String?
     /// Where it was in line, so that the next one is still known once it's dealt with.
     @State private var place = 0
+    @State private var describe = Describer()
     @AppStorage("listHidden") private var isHidden = false
 
     #if os(macOS)
@@ -41,6 +46,19 @@ struct WideView: View {
         .ignoresSafeArea(edges: .top)
         #endif
         .background(Color.paper.ignoresSafeArea())
+        .onChange(of: describe.request) {
+            guard let request = describe.request else { return }
+            screen = .new(request.wish?.id)
+            opened = nil
+        }
+        .environment(describe)
+        .focusedSceneValue(describe)
+    }
+
+    /// Back to the photos if there are any, or else to the list of what's still being looked for.
+    private func show(_ proposal: String?) {
+        screen = proposal == nil ? .kind(.described) : .proposals
+        if let proposal { open(proposal) }
     }
 
     @ViewBuilder private var detail: some View {
@@ -64,6 +82,12 @@ struct WideView: View {
                 SettingsView()
                 #endif
             case .album(let id): AlbumInPhotos(id: id, open: open).id(id)
+            case .new(let id):
+                NewAlbum(wish: library.wishes.first { $0.id == id }, done: show) {
+                    screen = .proposals
+                    if let id, library.proposals.contains(where: { $0.id == id }) { open(id) }
+                }
+                .id(id)
             }
         }
     }
@@ -123,7 +147,7 @@ struct WideView: View {
         case .proposals: "All proposals"
         case .kind(let kind): kind.plural
         case .people: "People"
-        case .album, .reading: "Back"
+        case .album, .reading, .new: "Back"
         }
     }
 
@@ -170,6 +194,15 @@ private struct Sidebar: View {
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
+                    Button { go(.new(nil)) } label: {
+                        HStack(spacing: 10) {
+                            Text("New album").font(.text.weight(.medium)).foregroundStyle(isDescribing ? Color.ink : .rose)
+                            Spacer(minLength: 0)
+                            Image(systemName: "pencil.line").font(.system(size: 14)).foregroundStyle(isDescribing ? Color.ink : .rose)
+                        }
+                        .frame(minHeight: height.main)
+                    }
+                    .buttonStyle(SidebarRow(isHere: isDescribing)).accessibilityIdentifier("sidebar New album").padding(.bottom, 8)
                     row(.proposals, "Proposals", count: library.proposals.count).keyboardShortcut("1")
                     ForEach(kinds, id: \.self) { kind in
                         row(.kind(kind), kind.plural, count: library.proposals.count { $0.kind == kind }, tone: kind.tone)
@@ -221,8 +254,12 @@ private struct Sidebar: View {
 
     /// Kinds with something to look at. The one that's open stays, even when its last proposal is dealt with.
     private var kinds: [Proposal.Kind] {
-        [.trip, .place, .holiday, .activity].filter { kind in here == .kind(kind) || library.proposals.contains { $0.kind == kind } }
+        [.described, .trip, .place, .holiday, .activity].filter { kind in
+            here == .kind(kind) || library.proposals.contains { $0.kind == kind } || (kind == .described && !library.stillLooking.isEmpty)
+        }
     }
+
+    private var isDescribing: Bool { if case .new = here { true } else { false } }
 
     private var here: WideView.Screen {
         switch openKind {

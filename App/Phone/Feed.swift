@@ -10,6 +10,7 @@ struct Feed: View {
     var settings: () -> Void
 
     @Environment(LibraryModel.self) private var library
+    @Environment(Describer.self) private var describe
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var kind: Proposal.Kind?
     @State private var width: CGFloat = 0
@@ -19,6 +20,8 @@ struct Feed: View {
             LazyVStack(alignment: .leading, spacing: 26) {
                 VStack(alignment: .leading, spacing: 20) {
                     PhoneHeader(title: "Proposals", note: "Nothing goes into Photos until you say so.", settings: settings)
+                    penLine
+                    if !library.stillLooking.isEmpty { StillLooking().padding(.horizontal, 20) }
                     if !(library.strangers.isEmpty && library.justNamed.isEmpty) { faces }
                     if kinds.count > 1 { filter.padding(.bottom, -12) }
                     if albums.isEmpty, library.strangers.isEmpty { NothingYet().padding(.horizontal, 20) }
@@ -40,7 +43,7 @@ struct Feed: View {
 
     private var albums: [Proposal] { library.proposals.filter { !$0.isStranger } }
     private var shown: [Proposal] { albums.filter { kind == nil || $0.kind == kind } }
-    private var kinds: [Proposal.Kind] { [.trip, .place, .holiday, .activity, .person].filter { kind in albums.contains { $0.kind == kind } } }
+    private var kinds: [Proposal.Kind] { [.described, .trip, .place, .holiday, .activity, .person].filter { kind in albums.contains { $0.kind == kind } } }
     private var answered: [LibraryModel.Settled] { library.dealtWith.filter { !($0.proposal.face != nil && $0.wentIn) }.reversed() }
 
     /// One across the page, then two rows of two, and round again. On its side, a phone fits four.
@@ -53,6 +56,23 @@ struct Feed: View {
             rest = rest.dropFirst(row.count)
         }
         return rows
+    }
+
+    /// Looks like somewhere to write, and opens a page for it.
+    private var penLine: some View {
+        Button { describe() } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "pencil.line").font(.system(size: 17)).foregroundStyle(Color.rose)
+                Text("Describe an album").foregroundStyle(Color.inkMute)
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 44)
+            .overlay(alignment: .bottom) { Color.inkMute.frame(height: 1) }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("describe")
+        .padding(.horizontal, 20)
     }
 
     private var faces: some View {

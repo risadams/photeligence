@@ -8,7 +8,7 @@ struct PhoteligenceApp: App {
     init() { Font.registerAll() }
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: "main") {
             RootView()
                 .environment(library)
                 .font(.text)
@@ -26,8 +26,13 @@ struct PhoteligenceApp: App {
         .defaultSize(width: 1340, height: 860)
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
-        .commands { CommandGroup(replacing: .appInfo) { AboutButton() } }
         #endif
+        .commands {
+            CommandGroup(replacing: .newItem) { NewAlbumButton() }
+            #if os(macOS)
+            CommandGroup(replacing: .appInfo) { AboutButton() }
+            #endif
+        }
 
         #if os(macOS)
         Window("About Photeligence", id: "about") {
@@ -86,6 +91,20 @@ private struct ProblemAlert: ViewModifier {
 extension View {
     /// Says what went wrong. Sheets need their own, because nothing can be shown from behind one.
     func problemAlert(isHeld: Bool = false) -> some View { modifier(ProblemAlert(isHeld: isHeld)) }
+}
+
+private struct NewAlbumButton: View {
+    @FocusedValue(Describer.self) private var describe
+    #if os(macOS)
+    @Environment(\.openWindow) private var openWindow
+    #endif
+
+    var body: some View {
+        Button("New Album") { describe?() }.keyboardShortcut("n").disabled(describe == nil)
+        #if os(macOS)
+        Button("New Window") { openWindow(id: "main") }.keyboardShortcut("n", modifiers: [.command, .option])
+        #endif
+    }
 }
 
 #if os(macOS)
