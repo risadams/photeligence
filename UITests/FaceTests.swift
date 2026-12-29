@@ -52,8 +52,30 @@ final class FaceTests: XCTestCase {
         let finished = app.staticTexts.matching(NSPredicate(format: "identifier == 'status' AND label BEGINSWITH 'All '")).firstMatch
         XCTAssertTrue(finished.waitForExistence(timeout: 420), app.staticTexts["status"].label)
         back()
-        XCTAssertTrue(strangers.firstMatch.waitForExistence(timeout: 30))
+        // The last photo read can add someone, a moment after the status says it's done.
+        let everyone = expectation(for: NSPredicate { [strangers] _, _ in MainActor.assumeIsolated { strangers.count == 3 } }, evaluatedWith: nil)
+        wait(for: [everyone], timeout: 30)
         snap("2 who")
+    }
+
+    /// Reading takes seconds a photo. Once, faces were tied to it and looked as if they weren't happening at all.
+    func testFacesDontWaitForReading() {
+        app.launchArguments = ["-readOnBattery", "YES"]
+        app.launch()
+        XCTAssertTrue(element("reading").waitForExistence(timeout: 60))
+        openPeople()
+        flipMatching()
+        XCTAssertTrue(app.staticTexts["faces status"].waitForExistence(timeout: 10))
+        snap("1 looking")
+        let finished = app.staticTexts.matching(NSPredicate(format: "identifier == 'faces status' AND label BEGINSWITH 'Looked for faces in all'")).firstMatch
+        XCTAssertTrue(finished.waitForExistence(timeout: 120), app.staticTexts["faces status"].label)
+        let news = app.staticTexts.matching(NSPredicate(format: "identifier == 'faces news' AND label CONTAINS 'waiting for a name'")).firstMatch
+        XCTAssertTrue(news.waitForExistence(timeout: 20))
+        snap("2 found")
+        back()
+        app.swipeDown()
+        XCTAssertFalse(element("reading").label.contains("All "), "Reading should still be going")
+        snap("3 list")
         XCTAssertEqual(strangers.count, 3)
     }
 

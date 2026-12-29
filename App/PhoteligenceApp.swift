@@ -14,6 +14,7 @@ struct PhoteligenceApp: App {
                 .font(.text)
                 .foregroundStyle(Color.ink)
                 .tint(.rose)
+                .toggleStyle(.switch)
         }
         .onChange(of: phase, initial: true) {
             if phase == .active { Task { await library.start() } }
@@ -21,6 +22,7 @@ struct PhoteligenceApp: App {
         }
         #if os(macOS)
         .defaultSize(width: 1180, height: 800)
+        .windowStyle(.hiddenTitleBar)
         #endif
     }
 }

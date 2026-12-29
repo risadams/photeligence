@@ -36,6 +36,16 @@ private func photo(_ id: String, day: Int) -> Photo {
     #expect(groups.map(\.sure.count).sorted() == [12, 17])
 }
 
+/// The clearest photo of someone isn't always the most typical one. It used to be left as a person of its own,
+/// and with nine photos in the rest, nobody was asked about.
+@Test func aLoneFaceJoinsThePersonItMatches() {
+    var crowd = Crowd()
+    let maya = crowd.someone()
+    var photos = [PhotoFaces(id: "odd", faces: [crowd.face(maya, wobble: 1.5, quality: 0.9)])]
+    photos += (0..<9).map { PhotoFaces(id: "\($0)", faces: [crowd.face(maya)]) }
+    #expect(People.group(photos).map(\.sure.count) == [10])
+}
+
 @Test func peopleKeepTheirIdentityWhenPhotosArrive() throws {
     var crowd = Crowd()
     let maya = crowd.someone()

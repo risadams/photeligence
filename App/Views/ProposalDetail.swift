@@ -48,7 +48,11 @@ struct ProposalDetail: View {
                         Button(showsAll ? "Show fewer" : "Show all \(proposal.sure.count)") { showsAll.toggle() }.buttonStyle(.quiet)
                     }
                 }
+                #if os(macOS)
+                Text("Click a photo to leave it out.").font(.small).foregroundStyle(Color.inkMute)
+                #else
                 Text("Tap a photo to leave it out.").font(.small).foregroundStyle(Color.inkMute)
+                #endif
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 200), spacing: 8)], spacing: 8) {
                     ForEach(Array(shown.enumerated()), id: \.element) { index, id in tile(id, index) }
                 }

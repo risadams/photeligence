@@ -27,6 +27,32 @@ struct FaceImage: View {
     }
 }
 
+struct PeopleRow: View {
+    @Environment(LibraryModel.self) private var library
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("People").font(.heading)
+            Text(library.facesStatus).font(.small).foregroundStyle(Color.inkMute)
+            if library.faces.isOn, library.hasLooked, library.facesDone < library.total {
+                FaceProgress().padding(.top, 6)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct FaceProgress: View {
+    @Environment(LibraryModel.self) private var library
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ProgressLine(done: library.facesDone, total: library.total, tone: .moss)
+            Text("\(library.facesDone.formatted()) of \(library.total.formatted()) photos").font(.count).foregroundStyle(Color.inkMute)
+        }
+    }
+}
+
 struct PeopleView: View {
     @Environment(LibraryModel.self) private var library
     @State private var isAsking = false
@@ -42,6 +68,11 @@ struct PeopleView: View {
                 Text(explanation(faces)).foregroundStyle(Color.inkSoft)
             }
             if faces.isOn {
+                VStack(alignment: .leading, spacing: 8) {
+                    if library.facesDone < library.total { FaceProgress() }
+                    Text(library.facesStatus).foregroundStyle(Color.inkSoft).accessibilityIdentifier("faces status")
+                    if let news = library.facesNews { Text(news).foregroundStyle(Color.inkSoft).accessibilityIdentifier("faces news") }
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     Toggle("Suggest names from Contacts", isOn: Binding(get: { faces.suggestsNames }, set: { on in Task { await library.suggestNames(on) } }))
                         .font(.heading).frame(minHeight: 44).accessibilityIdentifier("suggest names")
@@ -99,7 +130,7 @@ struct PeopleView: View {
 
     private func explanation(_ faces: FaceModel) -> String {
         if faces.isOn {
-            "Groups photos of the same person, so you name them once and get an album of them. Each device does its own matching. It has looked at \(faces.looked.count.formatted()) photos so far."
+            "Groups photos of the same person, so you name them once and get an album of them. Each device does its own matching."
         } else if faces.hasData {
             "Paused on all your devices, so no new faces get matched. Everything already matched stays, and matching picks up again when you turn this back on."
         } else {

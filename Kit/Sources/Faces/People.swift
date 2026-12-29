@@ -42,7 +42,7 @@ public struct Group: Sendable, Equatable {
 
 public enum People {
     /// How alike a face and a person's average must be. Chosen on 1,667 photos from Labeled Faces in the Wild, where it
-    /// found all 40 people who were in ten or more, with 1,035 of their 1,067 photos and nobody else's. Those are press
+    /// found all 40 people who were in ten or more, with 1,046 of their 1,067 photos and nobody else's. Those are press
     /// photos of adults. Children and close relatives are harder.
     struct Limits: Sendable {
         var sure: Float = 0.5
@@ -81,10 +81,18 @@ public enum People {
         for round in 0..<2 {
             matches = assign(faces, prints, averages, limits)
             guard round == 0 else { break }
-            averages = Averages(matches.enumerated().map { person, found in
+            let settled = matches.enumerated().map { person, found in
                 let good = found.filter { $0.likeness >= limits.sure }
-                return good.isEmpty ? averages.values(person) : Averages.mean(good.map(\.face.print.values))
-            })
+                return (isAlone: person >= known.count && good.count < 2, average: good.isEmpty ? averages.values(person) : Averages.mean(good.map(\.face.print.values)))
+            }
+            averages = Averages(settled.filter { !$0.isAlone }.map(\.average))
+            // A face on its own is always most like itself, so it'd never join anyone. If it passes for someone, it's them.
+            for face in settled where face.isAlone {
+                if let (_, likeness) = averages.closest(to: face.average), likeness >= limits.sure { continue }
+                averages.start(with: face.average)
+            }
+            // Someone who started out as two people may only look like one now that both averages have settled.
+            averages.merge(above: limits.same, keepingFirst: known.count)
         }
         return matches.enumerated().compactMap { index, found in
             let isKnown = index < known.count

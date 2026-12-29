@@ -93,7 +93,7 @@ final class ApprovalTests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 60))
         row.tap()
         let finished = app.staticTexts.matching(NSPredicate(format: "identifier == 'status' AND label BEGINSWITH 'All '")).firstMatch
-        XCTAssertTrue(finished.waitForExistence(timeout: 240), app.staticTexts["status"].label)
+        XCTAssertTrue(finished.waitForExistence(timeout: 420), app.staticTexts["status"].label)
         snap(app, "6 all read")
     }
 

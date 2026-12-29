@@ -27,51 +27,69 @@ struct ProposalsView: View {
     }
 
     var body: some View {
+        #if os(macOS)
+        SheetSplit { list } detail: { opened }
+        #else
         NavigationSplitView {
-            List(selection: $screen) {
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Proposals").font(.display).accessibilityAddTraits(.isHeader)
-                        Text("Nothing goes into Photos until you say so.").font(.small).foregroundStyle(Color.inkMute)
-                    }
-                    .selectionDisabled()
-                    NavigationLink(value: Screen.reading) { ReadingRow() }.accessibilityIdentifier("reading")
-                    ForEach(library.proposals) { proposal in
-                        NavigationLink(value: Screen.proposal(proposal.id)) { ProposalRow(proposal: proposal) }
-                            .accessibilityIdentifier("proposal")
-                    }
-                    if library.proposals.isEmpty { empty.selectionDisabled() }
-                    ForEach(settled) { item in
-                        NavigationLink(value: Screen.proposal(item.id)) { ProposalRow(proposal: item.proposal, outcome: item.outcome) }
-                    }
-                    NavigationLink(value: Screen.people) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("People").font(.heading)
-                            Text(library.faces.isOn ? "Face matching is on" : "Face matching is off").font(.small).foregroundStyle(Color.inkMute)
-                        }
-                    }.accessibilityIdentifier("people")
-                    NavigationLink(value: Screen.about) { Text("About and credits").font(.small).foregroundStyle(Color.inkMute) }
-                }
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(Color.paper)
-            .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 460)
+            list.navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 460)
         } detail: {
-            Group {
-                switch screen {
-                case .proposal(let id): detail(id)
-                case .reading: ReadingView()
-                case .people: PeopleView()
-                case .about: AboutView()
-                case nil: Text("Pick a proposal to see what's in it.").foregroundStyle(Color.inkMute)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.paper)
+            opened
         }
+        #endif
+    }
+
+    private var list: some View {
+        List(selection: $screen) {
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Proposals").font(.display).accessibilityAddTraits(.isHeader)
+                    Text("Nothing goes into Photos until you say so.").font(.small).foregroundStyle(Color.inkMute)
+                }
+                .selectionDisabled()
+                row(.reading) { ReadingRow() }.accessibilityIdentifier("reading")
+                ForEach(library.proposals) { proposal in
+                    row(.proposal(proposal.id)) { ProposalRow(proposal: proposal) }.accessibilityIdentifier("proposal")
+                }
+                if library.proposals.isEmpty { empty.selectionDisabled() }
+                ForEach(settled) { item in
+                    row(.proposal(item.id)) { ProposalRow(proposal: item.proposal, outcome: item.outcome) }
+                }
+                row(.people) { PeopleRow() }.accessibilityIdentifier("people")
+                row(.about) { Text("About and credits").font(.small).foregroundStyle(Color.inkMute) }
+            }
+            .listRowSeparator(.hidden)
+            #if os(iOS)
+            .listRowBackground(Color.clear)
+            #else
+            .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
+            #endif
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Color.paper)
+    }
+
+    @ViewBuilder private func row<Label: View>(_ screen: Screen, @ViewBuilder label: () -> Label) -> some View {
+        #if os(macOS)
+        label().frame(maxWidth: .infinity, alignment: .leading).tag(screen)
+            .listRowBackground(self.screen == screen ? Color.paperDeep : Color.clear)
+        #else
+        NavigationLink(value: screen, label: label)
+        #endif
+    }
+
+    private var opened: some View {
+        Group {
+            switch screen {
+            case .proposal(let id): detail(id)
+            case .reading: ReadingView()
+            case .people: PeopleView()
+            case .about: AboutView()
+            case nil: Text("Pick a proposal to see what's in it.").foregroundStyle(Color.inkMute)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.paper)
     }
 
     @ViewBuilder private func detail(_ id: String) -> some View {

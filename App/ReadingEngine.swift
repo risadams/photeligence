@@ -4,21 +4,32 @@ import Foundation
 import PhotoReading
 @preconcurrency import Photos
 
-/// Reads photos two at a time. The model mostly works on one, and the second loads meanwhile.
+/// Reads photos, and looks for faces in them, side by side. Reading takes seconds a photo and faces a fraction of one,
+/// so neither waits for the other.
 struct ReadingEngine: Sendable {
     /// What's still to be done with a photo.
     struct Needs: Sendable {
         var reading: Bool
         var faces: Bool
-        var isNothing: Bool { !reading && !faces }
     }
+
+    private enum Job { case read, faces }
+
+    /// The model mostly works on one photo, and the second loads meanwhile.
+    private static let readsAtOnce = 2
+    /// Mostly waiting for photos to load, perhaps from iCloud.
+    #if os(macOS)
+    private static let facesAtOnce = 4
+    #else
+    private static let facesAtOnce = 2
+    #endif
 
     struct Result: Sendable {
         var id: String
         var saved: SavedReading?
         var faces: PhotoFaces?
-        /// Something couldn't be done this time, for a reason that may pass.
-        var failed = false
+        /// What couldn't be done this time, for a reason that may pass.
+        var failed = Needs(reading: false, faces: false)
     }
 
     let reader: CheckedReader
@@ -32,20 +43,27 @@ struct ReadingEngine: Sendable {
 
     /// Stops when the task that's reading the stream is cancelled.
     /// - Parameter needs: Asked as each photo's turn comes, because another device may have read it by then.
-    func read(_ assets: [PHAsset], download: Bool, needs: @escaping @Sendable (String) async -> Needs) -> AsyncStream<Result> {
+    func read(_ toRead: [PHAsset], facesIn toCheck: [PHAsset], download: Bool, needs: @escaping @Sendable (String) async -> Needs) -> AsyncStream<Result> {
         AsyncStream { continuation in
             let work = Task(priority: .utility) {
-                await withTaskGroup(of: Result.self) { group in
-                    var waiting = assets.makeIterator()
-                    func addNext() {
-                        guard !Task.isCancelled, let asset = waiting.next() else { return }
-                        group.addTask { await read(asset, download: download, needs: await needs(asset.localIdentifier)) }
+                await withTaskGroup(of: (Job, Result).self) { group in
+                    var (reading, checking) = (toRead.makeIterator(), toCheck.makeIterator())
+                    func addNext(_ job: Job) {
+                        guard !Task.isCancelled, let asset = job == .read ? reading.next() : checking.next() else { return }
+                        group.addTask {
+                            let needs = await needs(asset.localIdentifier)
+                            return switch job {
+                            case .read: (job, needs.reading ? await read(asset, download: download) : Result(id: asset.localIdentifier))
+                            case .faces: (job, needs.faces ? await findFaces(asset, download: download) : Result(id: asset.localIdentifier))
+                            }
+                        }
                     }
-                    for _ in 0..<2 { addNext() }
-                    for await result in group {
-                        // A photo interrupted by a pause isn't a failure. It gets read next time.
+                    for _ in 0..<Self.readsAtOnce { addNext(.read) }
+                    for _ in 0..<Self.facesAtOnce { addNext(.faces) }
+                    for await (job, result) in group {
+                        // A photo interrupted by a pause isn't a failure. It gets its turn next time.
                         if !Task.isCancelled { continuation.yield(result) }
-                        addNext()
+                        addNext(job)
                     }
                 }
                 continuation.finish()
@@ -54,26 +72,23 @@ struct ReadingEngine: Sendable {
         }
     }
 
-    private func read(_ asset: PHAsset, download: Bool, needs: Needs) async -> Result {
+    private func read(_ asset: PHAsset, download: Bool) async -> Result {
         var result = Result(id: asset.localIdentifier)
-        guard !needs.isNothing else { return result }
-        // Loaded once, at the bigger size, when both jobs need it. It may have to come from iCloud.
-        let pixels = needs.faces ? FaceReader.pixels : PhotoLoader.pixels
-        guard let image = await PhotoLoader.image(asset, maxPixels: pixels, download: download).image else {
-            result.failed = true
-            return result
-        }
-        if needs.faces, let faceReader {
-            if let faces = try? await faceReader.faces(in: image) {
-                result.faces = PhotoFaces(id: result.id, faces: faces)
-            } else {
-                result.failed = true
-            }
-        }
-        if needs.reading {
+        if let image = await PhotoLoader.image(asset, maxPixels: PhotoLoader.pixels, download: download).image {
             result.saved = await describe(PhotoLoader.shrink(image), id: result.id)
-            if result.saved == nil { result.failed = true }
         }
+        result.failed.reading = result.saved == nil
+        return result
+    }
+
+    private func findFaces(_ asset: PHAsset, download: Bool) async -> Result {
+        var result = Result(id: asset.localIdentifier)
+        guard let faceReader else { return result }
+        if let image = await PhotoLoader.image(asset, maxPixels: FaceReader.pixels, download: download).image,
+           let faces = try? await faceReader.faces(in: image) {
+            result.faces = PhotoFaces(id: result.id, faces: faces)
+        }
+        result.failed.faces = result.faces == nil
         return result
     }
 

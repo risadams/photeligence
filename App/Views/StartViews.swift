@@ -62,6 +62,8 @@ struct Page<Content: View>: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) { content }
                     .frame(maxWidth: 520, alignment: .leading)
+                    // Without this, a paragraph can lose its last line when several share the page.
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(24)
                     .frame(maxWidth: .infinity, minHeight: space.size.height, alignment: alignment)
             }

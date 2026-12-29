@@ -49,7 +49,9 @@ final class LibraryModel {
     private(set) var isReading = false
     private(set) var waitingForPower = false
     private(set) var total = 0
+    /// How many have been read, and how many need no more looking for faces.
     private(set) var done = 0
+    private(set) var facesDone = 0
     private(set) var skipped = 0
     var problem: String?
     let sharing: SharingModel
@@ -77,6 +79,7 @@ final class LibraryModel {
     /// Photos that couldn't be read since the app last came forward. Without this, a photo whose
     /// download keeps failing would be tried again on every library change, for ever.
     private var tried: Set<String> = []
+    private var triedFaces: Set<String> = []
     /// Refreshes overlap, and a slow one mustn't overwrite a newer one: that would bring back a
     /// proposal that was just approved.
     private var scanRound = 0
@@ -139,6 +142,7 @@ final class LibraryModel {
             #endif
         }
         tried = []
+        triedFaces = []
         faces.checkContactAccess()
         await scan()
         updateReading()
@@ -416,7 +420,10 @@ final class LibraryModel {
         return .init(reading: reading == nil, faces: faces.isOn && faces.looked[id] == nil && reading?.faces != 0)
     }
 
-    private func countDone() { done = photos.count { needs($0.id).isNothing } }
+    private func countDone() {
+        done = photos.count { !needs($0.id).reading }
+        facesDone = photos.count { !needs($0.id).faces }
+    }
 
     /// One decision per proposal. Dated now, because the newest wins when devices disagree.
     private func record(_ decision: Decision) {
@@ -499,6 +506,9 @@ final class LibraryModel {
         updateReading()
     }
 
+    /// Not counting what failed since the app last came forward.
+    var hasWork: Bool { done + tried.count < total || facesDone + triedFaces.count < total }
+
     private func updateReading() {
         waitingForPower = wantsReading && !hasPower
         guard access == .full, readiness == .ready, wantsReading, hasPower else {
@@ -507,13 +517,13 @@ final class LibraryModel {
             isReading = false
             return
         }
-        guard readingTask == nil, done + tried.count < total else { return }
+        guard readingTask == nil, hasWork else { return }
         isReading = true
         readingTask = Task { await readAll() }
     }
 
     private func readAll() async {
-        let queue = await waitingAssets()
+        let (toRead, toCheck) = await waitingAssets()
         do {
             if engine == nil { engine = try await ReadingEngine(faces: faces.isOn) }
         } catch {
@@ -527,14 +537,16 @@ final class LibraryModel {
         }
         skipped = tried.count
         var sinceLook = 0
+        var lastLook = Date.distantPast
         var sinceShare = 0
         let needs: @Sendable (String) async -> ReadingEngine.Needs = { [weak self] id in await self?.needs(id) ?? .init(reading: false, faces: false) }
-        for await result in engine.read(queue, download: downloads, needs: needs) {
-            if result.failed {
+        for await result in engine.read(toRead, facesIn: toCheck, download: downloads, needs: needs) {
+            if result.failed.reading {
                 tried.insert(result.id)
                 skipped = tried.count
             }
-            let wasDone = self.needs(result.id).isNothing
+            if result.failed.faces { triedFaces.insert(result.id) }
+            let before = self.needs(result.id)
             do {
                 if let faces = result.faces { try await self.faces.add(faces) }
                 if let saved = result.saved {
@@ -548,15 +560,22 @@ final class LibraryModel {
                 return
             }
             guard result.saved != nil || result.faces != nil else { continue }
-            if !wasDone, self.needs(result.id).isNothing { done += 1 }
+            let after = self.needs(result.id)
+            if before.reading, !after.reading { done += 1 }
+            // Reading can settle this too, by finding nobody in the photo.
+            if before.faces, !after.faces { facesDone += 1 }
+            // Don't leave the people just found waiting for the reading, which takes far longer.
+            if result.faces != nil, facesDone + triedFaces.count >= total { await suggest() }
             sinceLook += 1
             if sinceShare >= 100 {
                 sinceShare = 0
                 Task { await share() }
             }
-            if sinceLook >= 20 {
+            // Faces come in quickly, and going through a big library for albums takes a moment.
+            if sinceLook >= 20, lastLook.timeIntervalSinceNow < -10 {
                 sinceLook = 0
                 await suggest(whileReading: true)
+                lastLook = .now
             }
         }
         guard !Task.isCancelled else { return }
@@ -566,11 +585,12 @@ final class LibraryModel {
         await share()
     }
 
-    /// Holiday seasons first, because those are the albums that need reading. Then newest first, unless a
+    /// To read, holiday seasons first, because those are the albums that need reading. Then newest first, unless a
     /// Mac is already doing that. Then an iPhone or iPad starts from the oldest and they meet in the middle.
-    private func waitingAssets() async -> [PHAsset] {
-        let (tried, waitingIDs) = (tried, Set(photos.lazy.map(\.id).filter { !self.needs($0).isNothing }))
-        let facesOnly = Set(waitingIDs.filter { !needs($0).reading })
+    /// Faces are always newest first, because each device does all of its own.
+    private func waitingAssets() async -> (toRead: [PHAsset], toCheck: [PHAsset]) {
+        let unread = Set(photos.lazy.map(\.id).filter { self.needs($0).reading }).subtracting(tried)
+        let unchecked = Set(photos.lazy.map(\.id).filter { self.needs($0).faces }).subtracting(triedFaces)
         #if os(iOS)
         let oldestFirst = sharing.othersAreReading
         #else
@@ -578,15 +598,11 @@ final class LibraryModel {
         #endif
         return await Task.detached {
             let calendar = Proposer.calendar
-            let waiting = PhotoLibrary.allPhotos().filter {
-                $0.creationDate != nil && waitingIDs.contains($0.localIdentifier) && !tried.contains($0.localIdentifier)
-            }.reversed()
-            // Matching faces is quick, so photos that only need that go first.
-            let quick = waiting.filter { facesOnly.contains($0.localIdentifier) }
-            let slow = waiting.filter { !facesOnly.contains($0.localIdentifier) }
-            let festive = slow.filter { Holidays.season(for: $0.creationDate!, calendar: calendar) != nil }
-            let rest = slow.filter { Holidays.season(for: $0.creationDate!, calendar: calendar) == nil }
-            return quick + (oldestFirst ? (festive + rest).reversed() : festive + rest)
+            let newest = PhotoLibrary.allPhotos().reversed().filter { $0.creationDate != nil }
+            let waiting = newest.filter { unread.contains($0.localIdentifier) }
+            let festive = waiting.filter { Holidays.season(for: $0.creationDate!, calendar: calendar) != nil }
+            let rest = waiting.filter { Holidays.season(for: $0.creationDate!, calendar: calendar) == nil }
+            return (oldestFirst ? (festive + rest).reversed() : festive + rest, newest.filter { unchecked.contains($0.localIdentifier) })
         }.value
     }
 }
