@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import ImageIO
 import Testing
 
 @testable import PhotoReading
@@ -42,11 +43,18 @@ private func reading(
     // The two left out are never shown as tags.
     #expect(named == Set(Activity.allCases.map(\.rawValue)).subtracting(["none", "celebrating"]))
 
-    let context = try #require(CGContext(
-        data: nil, width: 300, height: 200, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-    context.setFillColor(CGColor(gray: 0.5, alpha: 1))
-    context.fill(CGRect(x: 0, y: 0, width: 300, height: 200))
-    let seen = try await checker.activities(in: #require(context.makeImage()))
-    #expect(seen.count == named.count && seen.values.allSatisfy { (0...1).contains($0) })
+    // A painting of a bicycle, made for this project. The numbers have to mean something, not only be there:
+    // in the simulator the graphics processor once answered every photo with zeros.
+    let file = try #require(Bundle.module.url(forResource: "bicycle", withExtension: "jpg"))
+    let source = try #require(CGImageSourceCreateWithURL(file as CFURL, nil))
+    let seen = try await checker.activities(in: #require(CGImageSourceCreateImageAtIndex(source, 0, nil)))
+    #expect(seen.count == named.count)
+    #expect(try #require(seen[.cycling]) > 0.5 && seen.filter { $0.key != .cycling }.allSatisfy { $0.value < 0.1 })
+}
+
+@Test func anEmptyAnswerFromTheSecondModelIsNotUsed() {
+    #expect(!ActivityChecker.isUsable([]))
+    #expect(!ActivityChecker.isUsable(Array(repeating: 0, count: 768)))
+    #expect(!ActivityChecker.isUsable([.nan, 1]))
+    #expect(ActivityChecker.isUsable([0.6, 0.8]))
 }

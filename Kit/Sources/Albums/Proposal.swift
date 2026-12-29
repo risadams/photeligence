@@ -3,7 +3,7 @@ import Foundation
 
 /// An album the app suggests. Nothing reaches Photos until the owner approves it.
 public struct Proposal: Identifiable, Sendable, Equatable {
-    public enum Kind: String, Codable, Sendable { case trip, place, holiday, person }
+    public enum Kind: String, Codable, Sendable { case trip, place, holiday, person, activity }
 
     public struct Unsure: Identifiable, Sendable, Equatable {
         public var id: String
@@ -127,7 +127,8 @@ public enum Proposer {
         let trips = Trips.find(in: sorted, homes: homes, calendar: calendar)
         let places = Places.find(in: sorted, homes: homes, trips: trips, calendar: calendar)
         let holidays = Holidays.find(in: sorted, calendar: calendar)
-        return settle((trips + holidays).sorted { $0.latest > $1.latest } + people + places, decisions)
+        let activities = Activities.find(in: sorted, trips: trips, calendar: calendar)
+        return settle((trips + holidays).sorted { $0.latest > $1.latest } + people + places + activities, decisions)
     }
 
     /// Someone the owner didn't know is worth asking about again after this many new photos.
@@ -146,6 +147,8 @@ public enum Proposer {
             more.id = decision.proposal
             more.title = decision.title
             more.addsTo = decision
+            // The days it counted were for all of them, not just the new ones.
+            if proposal.kind == .activity { more.reason = "I can see \(proposal.title.lowercased()) in these too." }
             more.sure.removeAll { decision.offered.contains($0) }
             more.unsure.removeAll { decision.offered.contains($0.id) }
             return more.sure.isEmpty ? nil : more

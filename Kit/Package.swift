@@ -19,6 +19,6 @@ let package = Package(
             resources: [.copy("Resources/towns.bin"), .copy("Resources/parks.bin")]),
         .target(name: "Sharing", dependencies: ["Albums", "PhotoReading"]),
         .target(name: "Faces", dependencies: ["Albums"], resources: [.copy("Resources/auraface.mlpackage")]),
-        .testTarget(name: "KitTests", dependencies: ["PhotoReading", "Albums", "Sharing", "Faces"]),
+        .testTarget(name: "KitTests", dependencies: ["PhotoReading", "Albums", "Sharing", "Faces"], resources: [.copy("Resources/bicycle.jpg")]),
     ]
 )

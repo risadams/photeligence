@@ -132,6 +132,35 @@ final class ApprovalTests: XCTestCase {
         }
     }
 
+    /// Needs Apple's built-in model, and a library with skiing and horses on several days, plus one-off photos of other things.
+    func testSuggestsActivities() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-readOnBattery", "YES"]
+        app.launch()
+        let row = app.descendants(matching: .any).matching(identifier: "reading").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 60))
+        row.tap()
+        let finished = app.staticTexts.matching(NSPredicate(format: "identifier == 'status' AND label BEGINSWITH 'All '")).firstMatch
+        XCTAssertTrue(finished.waitForExistence(timeout: 420), app.staticTexts["status"].label)
+        app.navigationBars.buttons.firstMatch.tap()
+        func proposal(_ title: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'proposal' AND label BEGINSWITH %@", title)).firstMatch
+        }
+        XCTAssertTrue(proposal("Skiing").waitForExistence(timeout: 20))
+        XCTAssertTrue(proposal("Horses").exists)
+        for title in ["Cycling", "Driving", "Walking", "Sledding"] { XCTAssertFalse(proposal(title).exists, "\(title) shouldn't be suggested") }
+        snap(app, "10 activities")
+        proposal("Skiing").tap()
+        let approve = app.buttons["approve"]
+        XCTAssertTrue(approve.waitForExistence(timeout: 10))
+        snap(app, "11 skiing")
+        approve.tap()
+        let outcome = app.staticTexts["outcome"]
+        XCTAssertTrue(outcome.waitForExistence(timeout: 20))
+        XCTAssertTrue(outcome.label.hasPrefix("Album created"), outcome.label)
+        snap(app, "12 skiing created")
+    }
+
     func testReadingScreen() {
         let app = XCUIApplication()
         app.launch()

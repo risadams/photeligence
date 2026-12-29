@@ -8,6 +8,7 @@ extension Proposal {
         case .place: .teal
         case .holiday: .plum
         case .person: .rose
+        case .activity: .ochre
         }
     }
 
@@ -88,8 +89,8 @@ struct ProposalsView: View {
             HStack(spacing: 10) { ProgressView(); Text("Looking through your library") }.foregroundStyle(Color.inkMute)
         } else {
             Text(library.isReading
-                ? "No trips or places to suggest yet. Holidays turn up as I read."
-                : "Nothing to suggest right now. New trips, places and holidays will show up here.")
+                ? "No trips or places to suggest yet. Holidays and activities turn up as I read."
+                : "Nothing to suggest right now. New trips, places, holidays and activities will show up here.")
                 .foregroundStyle(Color.inkMute)
         }
     }

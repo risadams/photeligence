@@ -15,6 +15,7 @@ extension Color {
     static let teal = ink(0x1A5B6E, dark: 0x5BA3B8)
     static let plum = ink(0x6B3A6E, dark: 0xB183B5)
     static let sepia = ink(0x8A5A3C, dark: 0xB8875F)
+    static let ochre = ink(0x8A5C00, dark: 0xD9A13F)
 
     private static func ink(_ light: UInt32, dark: UInt32) -> Color {
         func parts(_ hex: UInt32) -> (CGFloat, CGFloat, CGFloat) {

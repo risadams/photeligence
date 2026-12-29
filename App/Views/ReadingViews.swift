@@ -5,7 +5,7 @@ extension LibraryModel {
     /// One line on how reading is going.
     var readingStatus: String {
         switch readiness {
-        case .turnedOff: "Turn on Apple Intelligence to find holidays"
+        case .turnedOff: "Turn on Apple Intelligence to find holidays and activities"
         case .downloading: "Apple's model is still downloading"
         case .unavailable, .unsupportedDevice: "Apple's model isn't available right now"
         case .ready:
@@ -71,7 +71,7 @@ struct ReadingView: View {
                 }
                 Text(library.readingStatus).foregroundStyle(Color.inkSoft).accessibilityIdentifier("status")
             }
-            Text("Trips and places only need dates and locations, so they're ready straight away. Holidays need each photo to be read, so I start with those seasons.")
+            Text("Trips and places only need dates and locations, so they're ready straight away. Holidays and activities need each photo to be read, so I start with the holiday seasons.")
                 .foregroundStyle(Color.inkSoft)
             VStack(alignment: .leading, spacing: 4) {
                 #if os(iOS)

@@ -20,9 +20,9 @@ private func day(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 12) -> Dat
 
 private func photo(
     _ id: String, _ date: Date, _ spot: Spot? = nil, _ place: Place? = nil, kind: PhotoReading.Kind? = nil, occasion: Occasion = .none,
-    screenshot: Bool = false
+    doing: [Activity] = [], screenshot: Bool = false
 ) -> Photo {
-    let reading = kind.map { PhotoReading(caption: "", kind: $0, subject: .nobody, activities: [], scene: .other, occasion: occasion, things: []) }
+    let reading = kind.map { PhotoReading(caption: "", kind: $0, subject: .nobody, activities: doing, scene: .other, occasion: occasion, things: []) }
     return Photo(id: id, date: date, spot: spot, place: place, isScreenshot: screenshot, reading: reading)
 }
 
@@ -96,6 +96,69 @@ private func proposals(_ photos: [Photo], _ decisions: [Decision] = []) -> [Prop
     #expect(found.title == "Christmas 2025")
     #expect(found.sure == festive.map(\.id) + ["jan"])
     #expect(found.unsure.map(\.id) == ["plain"])
+}
+
+/// `perDay` photos on each of `days` days, a week apart.
+private func doing(_ activity: Activity, _ name: String, days: Int, perDay: Int, from start: Date = day(2025, 2, 1), _ spot: Spot = home, _ place: Place = minneapolis) -> [Photo] {
+    (0..<days * perDay).map {
+        photo("\(name)\($0)", start.addingTimeInterval(Double($0 / perDay) * 7 * 86_400 + Double($0 % perDay) * 600), spot, place, kind: .photo, doing: [activity])
+    }
+}
+
+@Test func activitiesNeedCompanyOnSeveralDays() throws {
+    let skiing = doing(.skiing, "ski", days: 3, perDay: 4)
+    let stray = photo("stray", day(2025, 7, 1), home, minneapolis, kind: .photo, doing: [.skiing])
+    let poster = photo("poster", day(2025, 2, 1), home, minneapolis, kind: .artwork, doing: [.skiing])
+    let found = try #require(proposals(atHome + skiing + [stray, poster]).first { $0.kind == .activity })
+    #expect(found.title == "Skiing" && found.id == "activity-skiing" && found.sure == skiing.map(\.id))
+    #expect(found.unsure.map(\.id) == ["stray"])
+    #expect(found.reason == "I can see skiing in each of these, from 3 different days.")
+    #expect(found.tags == ["2025", "Minneapolis, Minnesota"])
+
+    func suggested(_ photos: [Photo]) -> [String] { proposals(atHome + photos).filter { $0.kind == .activity }.map(\.title) }
+    #expect(suggested(doing(.cycling, "bike", days: 40, perDay: 1)).isEmpty, "Mistakes turn up one at a time")
+    #expect(suggested(doing(.sports, "burst", days: 1, perDay: 30)).isEmpty, "One day isn't something they do")
+    #expect(suggested(doing(.skiing, "few", days: 3, perDay: 3)).isEmpty)
+    #expect(suggested(doing(.walking, "walk", days: 9, perDay: 9)).isEmpty, "Nobody wants this album")
+    #expect(suggested(doing(.riding, "horse", days: 2, perDay: 5)) == ["Horses"])
+}
+
+@Test func scatteredMistakesNeverMakeAnAlbum() {
+    // 200 busy days, 100 photos each, and one tag in 200 is wrong. The worst measured was one in 240.
+    var state: UInt64 = 7
+    var wrong = 0
+    let library = (0..<20_000).map { index -> Photo in
+        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+        let isWrong = (state >> 33) % 200 == 0
+        wrong += isWrong ? 1 : 0
+        let when = day(2024, 1, 1, 8).addingTimeInterval(Double(index / 100) * 3 * 86_400 + Double(index % 100) * 300)
+        return photo("n\(index)", when, home, minneapolis, kind: .photo, doing: isWrong ? [.swimming] : [])
+    }
+    #expect((70...130).contains(wrong))
+    #expect(proposals(library).filter { $0.kind == .activity }.isEmpty)
+    // The real thing still shows through the noise.
+    let pool = doing(.swimming, "pool", days: 12, perDay: 15, from: day(2024, 6, 1))
+    #expect(proposals(library + pool).contains { $0.title == "Swimming" })
+}
+
+@Test func anActivityFromOneTripIsThatTripsAlbum() {
+    let trip = (0..<12).map { photo("t\($0)", day(2025, 3, 6 + $0 / 3, 10 + $0 % 3), away, portland, kind: .photo, doing: [.skiing]) }
+    #expect(proposals(atHome + trip).map(\.kind) == [.trip])
+    let more = doing(.skiing, "ski", days: 2, perDay: 3)
+    #expect(proposals(atHome + trip + more).contains { $0.kind == .activity && $0.sure.count == 18 })
+}
+
+@Test func newActivityPhotosAreOfferedForTheApprovedAlbum() throws {
+    let skiing = doing(.skiing, "ski", days: 3, perDay: 4)
+    let first = try #require(proposals(atHome + skiing).first { $0.kind == .activity })
+    let yes = Decision(proposal: first.id, kind: .activity, title: "On the slopes", album: "A1", offered: Set(first.sure), added: Set(first.sure))
+    #expect(proposals(atHome + skiing, [yes]).isEmpty)
+    let lone = photo("lone", day(2025, 12, 1), home, minneapolis, kind: .photo, doing: [.skiing])
+    #expect(proposals(atHome + skiing + [lone], [yes]).isEmpty, "Not worth asking about by itself")
+    let friend = photo("friend", day(2025, 12, 1, 14), home, minneapolis, kind: .photo, doing: [.skiing])
+    let more = try #require(proposals(atHome + skiing + [lone, friend], [yes]).first)
+    #expect(more.sure == ["lone", "friend"] && more.title == "On the slopes" && more.addsTo?.album == "A1")
+    #expect(more.reason == "I can see skiing in these too.")
 }
 
 @Test func easterFallsWhereItShould() {

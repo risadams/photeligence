@@ -22,34 +22,42 @@ public actor ActivityChecker {
     }
 
     nonisolated let phrases: Phrases
-    private let model: MLModel
+    private var model: MLModel
+    private(set) var isOnCPU = false
 
     public init() async throws {
         guard let list = Bundle.module.url(forResource: "activities", withExtension: "json") else { throw CocoaError(.fileNoSuchFile) }
         phrases = try JSONDecoder().decode(Phrases.self, from: Data(contentsOf: list))
+        model = try await Self.load(.all)
+    }
+
+    private static func load(_ units: MLComputeUnits) async throws -> MLModel {
+        let configuration = MLModelConfiguration()
+        configuration.computeUnits = units
         // Xcode compiles the model while building. `swift build` only copies it.
         if let compiled = Bundle.module.url(forResource: "siglip2", withExtension: "mlmodelc") {
-            model = try await MLModel.load(contentsOf: compiled, configuration: MLModelConfiguration())
-        } else if let package = Bundle.module.url(forResource: "siglip2", withExtension: "mlpackage") {
-            let compiled = try await MLModel.compileModel(at: package)
-            defer { try? FileManager.default.removeItem(at: compiled) }
-            model = try await MLModel.load(contentsOf: compiled, configuration: MLModelConfiguration())
-        } else {
-            throw CocoaError(.fileNoSuchFile)
+            return try await MLModel.load(contentsOf: compiled, configuration: configuration)
         }
+        guard let package = Bundle.module.url(forResource: "siglip2", withExtension: "mlpackage") else { throw CocoaError(.fileNoSuchFile) }
+        let compiled = try await MLModel.compileModel(at: package)
+        defer { try? FileManager.default.removeItem(at: compiled) }
+        return try await MLModel.load(contentsOf: compiled, configuration: configuration)
     }
 
     /// The activities this model sees, with how likely each one is.
-    public func activities(in image: CGImage) throws -> [Activity: Double] {
+    public func activities(in image: CGImage) async throws -> [Activity: Double] {
         // The model was trained on pictures squeezed to a square, not cropped.
         let input = try MLFeatureValue(
             cgImage: image, pixelsWide: 224, pixelsHigh: 224, pixelFormatType: kCVPixelFormatType_32BGRA,
             options: [.cropAndScale: VNImageCropAndScaleOption.scaleFill.rawValue])
-        let output = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: ["image": input]))
-        guard let vector = output.featureValue(for: "vector")?.shapedArrayValue(of: Float16.self)?.scalars else {
-            throw CocoaError(.coderInvalidValue)
+        var answer = try? ask(input)
+        if answer == nil, !isOnCPU {
+            // Where the graphics processor can't run this model it answers with zeros, as in the simulator, or refuses.
+            model = try await Self.load(.cpuOnly)
+            isOnCPU = true
+            answer = try ask(input)
         }
-        let photo = vector.map(Float.init)
+        guard let photo = answer else { throw CocoaError(.coderInvalidValue) }
         let shares = Self.shares(phrases.phrases.map { phrase in
             phrases.scale * zip(photo, phrase.vector).reduce(0) { $0 + $1.0 * $1.1 }
         })
@@ -59,6 +67,16 @@ public actor ActivityChecker {
         }
         return result
     }
+
+    private func ask(_ input: MLFeatureValue) throws -> [Float] {
+        let output = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: ["image": input]))
+        let vector = output.featureValue(for: "vector")?.shapedArrayValue(of: Float16.self)?.scalars.map(Float.init) ?? []
+        guard Self.isUsable(vector) else { throw CocoaError(.coderInvalidValue) }
+        return vector
+    }
+
+    /// The model ends by making its answer exactly one unit long, so any other length means it didn't really run.
+    static func isUsable(_ vector: [Float]) -> Bool { (0.9...1.1).contains(vector.reduce(0) { $0 + $1 * $1 }) }
 
     /// Turns raw scores into shares that add up to 1.
     static func shares(_ scores: [Float]) -> [Double] {
@@ -85,8 +103,11 @@ public struct CheckedReader: Sendable {
     public func read(_ image: CGImage) async -> (outcome: ReadOutcome, dropped: [Activity]) {
         var outcome = await reader.read(image)
         guard case .success(var reading) = outcome.result, !reading.activities.isEmpty else { return (outcome, []) }
-        // If the check itself fails, drop the claims: a missing tag beats a wrong one.
-        let seen = (try? await checker.activities(in: image)) ?? [:]
+        // Without the check there's no knowing which claims are true. Better to read this photo again later than to save a guess.
+        guard let seen = try? await checker.activities(in: image) else {
+            outcome.result = .failure(ReadError(failure: .other, detail: "The second model didn't give a usable answer."))
+            return (outcome, [])
+        }
         let (kept, dropped) = ActivityChecker.agree(reading.activities, seen)
         reading.activities = kept
         outcome.result = .success(reading)
