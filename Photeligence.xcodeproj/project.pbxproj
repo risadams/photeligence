@@ -245,7 +245,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.photeligence.UITests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.risadams.photeligence.UITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -305,7 +305,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.photeligence.Photeligence;
+				PRODUCT_BUNDLE_IDENTIFIER = com.risadams.photeligence;
 				PRODUCT_NAME = Photeligence;
 			};
 			name = Debug;
@@ -314,7 +314,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.photeligence.UITests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.risadams.photeligence.UITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -350,7 +350,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.photeligence.Photeligence;
+				PRODUCT_BUNDLE_IDENTIFIER = com.risadams.photeligence;
 				PRODUCT_NAME = Photeligence;
 			};
 			name = Release;
