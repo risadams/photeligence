@@ -20,7 +20,7 @@ That list lasts until you close the app. After that, use Photos.
 | :--- | :--- |
 | Rename an album | Rename it in Photos |
 | Take photos out | Take them out in Photos |
-| Delete an album | Delete it in Photos. The app stops suggesting more for it |
+| Delete an album | Delete it in Photos. That removes the album, not the photos in it, and the app stops suggesting more for it |
 | Change what it looks for | Open it in the app and tap **Change the words** or **Change the rule** |
 
 If you've changed an album in Photos since you made it, Undo leaves it alone and tells you so.
@@ -29,5 +29,6 @@ If you've changed an album in Photos since you made it, Undo leaves it alone and
 
 - **Don't group this person** deletes what the app measured about a face. It can't rebuild that from memory, because there isn't any.
 - **Delete face data** does the same for everyone. You can turn matching on again, and it starts from nothing.
+- **Delete everything** is all of that plus what it's read and every answer you've given. [Here's what goes and what stays](privacy.md#how-to-delete-things).
 
-Neither one touches your photos or your albums.
+None of them touches your photos or your albums. The app has no way to delete a photo. We left that out on purpose.

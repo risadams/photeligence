@@ -22,7 +22,7 @@ If one device has an older version of the app, it may not know about something a
 
 On iPhone and iPad, it's **Share with my other devices** in Settings. On a Mac, click the reading progress in the sidebar. Each device then works alone, and asks you about the same albums the others did.
 
-That stops new things from being sent. To remove what's already in iCloud, see [how to delete things](privacy.md#how-to-delete-things).
+That stops new things from being sent. It also means that deleting face data only works on the device you're holding, and the app says so when you do it. To remove what's already in iCloud, see [how to delete things](privacy.md#how-to-delete-things).
 
 ## What it *says*
 
@@ -33,4 +33,4 @@ That stops new things from being sent. To remove what's already in iCloud, see [
 | This device isn't signed in to iCloud | It works, but on its own |
 | Your iCloud storage is full | Nothing new is shared until there's room |
 | Waiting for iCloud | It'll try again by itself |
-| Sharing stopped | Your iCloud account changed, or its data for this app was deleted. Turn sharing on to start again |
+| Sharing stopped | Your iCloud account changed, or the app's data there was deleted, maybe by **Delete everything** on another device. Turn sharing on to start again |

@@ -136,7 +136,7 @@ export const pages = [
     kicker: 'happens to everyone',
     about: 'What you can undo, for how long, and what you can’t.',
     next: [['new-photos', 'what it remembers'], ['trouble', 'if it’s more than that']],
-    also: 'undo delete remove mistake restore bring back rename album',
+    also: 'undo delete erase remove mistake restore bring back rename album',
   },
   {
     id: 'devices',
@@ -163,7 +163,7 @@ export const pages = [
     kicker: 'not many, promise',
     about: 'Every switch, what it starts as, and what it does.',
     next: [['faces', 'the big one'], ['first-look', 'why reading takes a while']],
-    also: 'preferences options pause charging battery cellular data switch',
+    also: 'preferences options delete erase reset wipe pause charging battery cellular data switch',
   },
   {
     id: 'privacy',
@@ -172,7 +172,7 @@ export const pages = [
     kicker: 'they’re yours',
     about: 'The privacy policy, in words you can read.',
     next: [['faces', 'the part people ask about'], ['settings', 'where the switches are']],
-    also: 'privacy policy security tracking data upload ai training gdpr cloud',
+    also: 'privacy policy delete erase wipe security tracking data upload ai training gdpr cloud',
   },
   {
     id: 'trouble',

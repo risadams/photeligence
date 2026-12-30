@@ -18,7 +18,7 @@ The album is made as soon as you name them, and it has everyone's favorite title
 | Choose | And |
 | :--- | :--- |
 | **I don't know them** | It stops asking for now. If they're in ten more photos, it asks again |
-| **Don't group this person** | It deletes what it measured about their face, on all your sharing devices. This can't be undone |
+| **Don't group this person** | It deletes what it measured about their face, here and on the devices you share with. This can't be undone |
 
 **Don't group this person** is the polite thing to do for anyone who'd rather not be measured. With nothing left to know them by, the app may ask again if they turn up in ten new photos.
 
