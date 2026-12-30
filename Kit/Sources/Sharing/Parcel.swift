@@ -53,8 +53,8 @@ public struct SharedSettings: Codable, Sendable, Equatable {
 
 /// What one device sends the others. Never edited once made, so two devices can't overwrite each other.
 public struct Parcel: Codable, Sendable, Equatable, Identifiable {
-    /// 2 added albums described in words, and 3 the rules someone builds.
-    public static let currentVersion = 3
+    /// 2 added albums described in words, 3 the rules someone builds, and 4 duplicates.
+    public static let currentVersion = 4
 
     /// The oldest version that can open this. An older app leaves it in its inbox until it's updated.
     public internal(set) var version = 1
@@ -74,6 +74,7 @@ public struct Parcel: Codable, Sendable, Equatable, Identifiable {
         if !wishes.isEmpty { self.wishes = wishes }
         if !wishes.isEmpty || decisions.contains(where: { $0.kind == .described }) { version = 2 }
         if wishes.contains(where: { $0.build != nil }) { version = 3 }
+        if decisions.contains(where: { $0.kind == .extras }) { version = 4 }
         self.readings = readings.compactMap { reading in
             guard let id = cloud[reading.id] else { return nil }
             var reading = reading

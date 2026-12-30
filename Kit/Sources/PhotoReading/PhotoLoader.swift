@@ -44,6 +44,13 @@ public enum PhotoLoader {
         return LoadedPhoto(image: nil, note: best.inCloud ? "only in iCloud" : "no copy found")
     }
 
+    /// Whatever small copy is on hand, for comparing photos. Never downloads.
+    public static func preview(_ asset: PHAsset) async -> CGImage? {
+        if let image = await request(asset, maxPixels: Look.pixels, mode: .fastFormat, network: false).image { return image }
+        // A photo that has only just arrived may not have a small copy yet. Then one is made from the big one, if that's here.
+        return await request(asset, maxPixels: Look.pixels, mode: .highQualityFormat, network: false).image
+    }
+
     /// The size the photo reader wants, from a bigger copy.
     public static func shrink(_ image: CGImage, to pixels: Int = pixels) -> CGImage {
         let scale = CGFloat(pixels) / CGFloat(max(image.width, image.height))

@@ -27,6 +27,8 @@ New photos that fit an album you've made come back as another suggestion. It nev
 
 There's a fifth if you want it: [albums of people](faces.md). That one's off until you turn it on.
 
+While it's in there, it also finds [photos you have twice](duplicates.md).
+
 > [!NOTE]
 > **whose photos are these?**
 > Stock photos, from people who gave them away. The faces have been famous for a century: Annie Oakley, Frederick Douglass, Theodore Roosevelt and Mark Twain, whose real name was Sam. The screens around them are the real app. [Where they came from](thanks.md#the-photos).

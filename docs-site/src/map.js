@@ -130,6 +130,15 @@ export const pages = [
     also: 'update add automatically background sync more',
   },
   {
+    id: 'duplicates',
+    name: 'Duplicates',
+    group: 3,
+    kicker: 'seeing double',
+    about: 'The same photo saved twice, or four tries at one shot.',
+    next: [['change-your-mind', 'if you wanted that one'], ['limits', 'what else it can’t see']],
+    also: 'copies copy same similar burst extras clean up cleanup delete free space storage merge twice',
+  },
+  {
     id: 'change-your-mind',
     name: 'Change your mind',
     group: 3,

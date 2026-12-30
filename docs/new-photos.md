@@ -16,7 +16,7 @@ Nothing's added behind your back, even to an album you've already approved.
 - **Photos you left out** aren't offered for that album again.
 - **Photos you added yourself**, in Photos, aren't offered again either. It can see they're in.
 - **Albums you turned down** stay turned down.
-- **Albums you deleted** in Photos are over. It won't bring them back or suggest more for them.
+- **Albums you deleted** in Photos are over. It won't bring them back or suggest more for them. The exception is **Extras**, because [deleting that album doesn't delete the duplicates](duplicates.md#getting-rid-of-the-extras).
 
 ## It only reads while it's *open*
 

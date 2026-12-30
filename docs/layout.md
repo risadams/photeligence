@@ -12,6 +12,7 @@ It's the same app on all three, laid out for the room it has.
 | Suggestions | **Proposals** tab | **Proposals** in the sidebar | **Proposals** in the sidebar |
 | One kind, like Trips | Row of names at the top | Under Proposals | Under Proposals |
 | People | **People** tab | **People** in the sidebar | **People** in the sidebar |
+| Duplicates | Near the top of Proposals, when there are any | **Duplicates** in the sidebar | **Duplicates** in the sidebar |
 | Albums you've made | **In Photos** tab | **In Photos** in the sidebar | **In Photos** in the sidebar |
 | A new album | Top of Proposals | **New album** | **New album** |
 | Settings | Sliders, top right | **Settings**, bottom left | Reading progress and **People** |
@@ -27,6 +28,7 @@ For a Mac, or an iPad with a keyboard.
 | ⌘1 | Go to Proposals |
 | ⌘2 | Go to People |
 | ⌘3 | Go to Reading, or Settings on an iPad |
+| ⌘4 | Go to Duplicates |
 | ⌘[ | Go back |
 | ⌃⌘S | Show or hide the sidebar |
 | ⌥⌘N | Open another window, on a Mac |

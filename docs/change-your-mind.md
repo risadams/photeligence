@@ -21,6 +21,7 @@ That list lasts until you close the app. After that, use Photos.
 | Rename an album | Rename it in Photos |
 | Take photos out | Take them out in Photos |
 | Delete an album | Delete it in Photos. That removes the album, not the photos in it, and the app stops suggesting more for it |
+| Keep a duplicate after all | Take it out of the Extras album in Photos. If you've deleted it, look in Recently Deleted |
 | Change what it looks for | Open it in the app and tap **Change the words** or **Change the rule** |
 
 If you've changed an album in Photos since you made it, Undo leaves it alone and tells you so.

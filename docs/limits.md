@@ -7,6 +7,7 @@ So you find out here and not halfway through.
 | What | For now |
 | :--- | :--- |
 | Read videos | Photos only. Videos are never looked at |
+| Spot a cropped copy | [Duplicates](duplicates.md) finds the whole photo, not a piece of it |
 | Look at hidden photos | It leaves them alone, on purpose |
 | Work in the background | It reads while it's open, and stops when you leave |
 | Understand descriptions in other languages | English only |
