@@ -1,0 +1,6 @@
+// Settings for the Photeligence app.
+//
+// To build for a device, create Config/Local.xcconfig next to this file with your Apple team ID:
+//     DEVELOPMENT_TEAM = ABCDE12345
+// Git ignores that file, so the ID stays on your computer.
+#include? "Local.xcconfig"
