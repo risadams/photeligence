@@ -29,6 +29,7 @@ struct PhoteligenceApp: App {
         #endif
         .commands {
             CommandGroup(replacing: .newItem) { NewAlbumButton() }
+            CommandGroup(replacing: .help) { Link("Photeligence Help", destination: Site.help) }
             #if os(macOS)
             CommandGroup(replacing: .appInfo) { AboutButton() }
             #endif

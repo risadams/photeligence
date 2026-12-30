@@ -1,6 +1,6 @@
 # When something's *wrong*
 
-Find what you're seeing on the left.
+Find what you're seeing. What to do about it comes right after.
 
 ## Getting *started*
 
@@ -45,6 +45,6 @@ Find what you're seeing on the left.
 
 ## Still *stuck*?
 
-[Open an issue on GitHub](https://github.com/risadams/photeligence/issues). Say what you did, what you saw, which device, and which version. The version is under **About and credits**.
+Write to [photeligence@risadams.com](mailto:photeligence@risadams.com), or [open an issue on GitHub](https://github.com/risadams/photeligence/issues) if you don't mind it being public. Say what you did, what you saw, which device, and which version. The version is under **About and credits**, or **About Photeligence** on a Mac.
 
-If you add a screenshot, remember it has your photos in it and anyone can look.
+If you add a screenshot, remember it has your photos in it. On GitHub, anyone can look.

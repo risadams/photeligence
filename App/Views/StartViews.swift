@@ -36,7 +36,10 @@ struct AccessView: View {
                 .foregroundStyle(Color.inkSoft)
         } action: {
             VStack(alignment: .leading, spacing: 28) {
-                Button("Open Settings") { openURL(Self.settings) }.buttonStyle(.primary)
+                VStack(spacing: 6) {
+                    Button("Open Settings") { openURL(Self.settings) }.buttonStyle(.primary)
+                    HelpLink()
+                }
                 if hasNotes { DeleteEverything() }
             }
         }
@@ -50,14 +53,23 @@ struct AccessView: View {
     #endif
 }
 
-/// Opens the policy in the browser. Apps that are already out open this address, so the page has to stay where it is.
+/// Pages on the docs site, opened in the browser. Apps that are already out open these addresses, so the pages have to stay where they are.
+enum Site {
+    static let privacy = URL(string: "https://risadams.github.io/photeligence/privacy")!
+    /// Common problems, then how to write to us.
+    static let help = URL(string: "https://risadams.github.io/photeligence/trouble")!
+}
+
 struct PrivacyLink: View {
-    static let page = URL(string: "https://risadams.github.io/photeligence/privacy")!
     var title: String
 
     init(_ title: String = "Privacy policy") { self.title = title }
 
-    var body: some View { Link(title, destination: Self.page).buttonStyle(.quiet).accessibilityIdentifier("privacy policy") }
+    var body: some View { Link(title, destination: Site.privacy).buttonStyle(.quiet).accessibilityIdentifier("privacy policy") }
+}
+
+struct HelpLink: View {
+    var body: some View { Link("Get help", destination: Site.help).buttonStyle(.quiet).accessibilityIdentifier("get help") }
 }
 
 struct UnsupportedView: View {
@@ -67,7 +79,9 @@ struct UnsupportedView: View {
             Text("This device can't run it").font(.display)
             Text("Photeligence needs Apple's built-in model. Albums you approve on a newer device will still show up here, in Photos.")
                 .foregroundStyle(Color.inkSoft)
-        } action: {}
+        } action: {
+            HelpLink()
+        }
     }
 }
 
