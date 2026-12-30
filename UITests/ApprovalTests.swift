@@ -231,5 +231,23 @@ final class ApprovalTests: XCTestCase {
         row.tap()
         XCTAssertTrue(app.staticTexts["status"].waitForExistence(timeout: 10))
         snap(app, "4 reading")
+        guard !app.isPad else { return }
+        // On its side, the strip moves from above the tabs to the top of the page.
+        app.closeSettings()
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let moved = expectation(for: NSPredicate { _, _ in
+            MainActor.assumeIsolated {
+                let window = app.windows.firstMatch.frame
+                return window.width > window.height && row.exists && row.isHittable && row.frame.maxY < window.height / 3
+            }
+        }, evaluatedWith: nil)
+        wait(for: [moved], timeout: 15)
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "reading").count, 1)
+        snap(app, "4b reading sideways")
+        // A tap straight after turning gets lost.
+        Thread.sleep(forTimeInterval: 2)
+        row.tap()
+        XCTAssertTrue(app.staticTexts["status"].waitForExistence(timeout: 10))
     }
 }

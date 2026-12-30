@@ -3,6 +3,8 @@
 <plist version="1.0">
 <dict>
 	<key>CloudContainer</key><string>$(CLOUD_CONTAINER)</string>
+	<!-- Nothing but the encryption that's built into Apple's systems. -->
+	<key>ITSAppUsesNonExemptEncryption</key><false/>
 	<key>UILaunchScreen</key><dict><key>UIColorName</key><string>LaunchPaper</string></dict>
 	<key>UIBackgroundModes</key><array><string>remote-notification</string></array>
 </dict>

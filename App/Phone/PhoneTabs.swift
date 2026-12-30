@@ -32,6 +32,7 @@ struct PhoneTabs: View {
     @State private var sheet: Sheet?
     @State private var describe = Describer()
     @Namespace private var zoom
+    @Environment(\.verticalSizeClass) private var height
 
     var body: some View {
         TabView(selection: $place) {
@@ -52,7 +53,8 @@ struct PhoneTabs: View {
         // Rose means "tap this". The tab that's open is where you already are.
         .tint(.ink)
         .tabBarMinimizeBehavior(.onScrollDown)
-        .tabViewBottomAccessory(isEnabled: ProgressStrip.isNeeded(library) && (stops[place] ?? []).isEmpty) {
+        // On its side there's no height to spare for a strip, so the top of the page says it instead.
+        .tabViewBottomAccessory(isEnabled: ProgressStrip.isNeeded(library) && height != .compact && (stops[place] ?? []).isEmpty) {
             ProgressStrip(prefersFaces: place == .people) { sheet = .settings }
         }
         .sheet(item: $sheet) { sheet in
@@ -119,14 +121,24 @@ struct PhoneTabs: View {
 struct PhoneHeader: View {
     var title: String
     var note: String
+    /// On the People tab, faces are the news.
+    var prefersFaces = false
     var settings: () -> Void
+    @Environment(LibraryModel.self) private var library
     @Environment(\.verticalSizeClass) private var height
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        let isFlat = height == .compact, hasProgress = isFlat && ProgressStrip.isNeeded(library)
         VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(title).font(.display).accessibilityAddTraits(.isHeader)
-                Spacer()
+            HStack(spacing: 20) {
+                Text(title).font(isFlat ? .title : .display).lineLimit(isFlat ? 1 : nil).accessibilityAddTraits(.isHeader)
+                if hasProgress {
+                    ProgressStrip(prefersFaces: prefersFaces, isInHeader: true, open: settings).frame(maxWidth: 330)
+                } else if isFlat, !textSize.isAccessibilitySize {
+                    Text(note).font(.small).foregroundStyle(Color.inkMute)
+                }
+                Spacer(minLength: 0)
                 Button(action: settings) {
                     Image(systemName: "slider.horizontal.3").font(.system(size: 19)).foregroundStyle(Color.inkMute).frame(width: 44, height: 44).contentShape(.rect)
                 }
@@ -135,11 +147,11 @@ struct PhoneHeader: View {
                 .accessibilityIdentifier("settings")
                 .padding(.trailing, -10)
             }
-            Text(note).font(.small).foregroundStyle(Color.inkMute)
+            if !isFlat { Text(note).font(.small).foregroundStyle(Color.inkMute) }
         }
         .padding(.horizontal, 20)
         // There's no clock to clear on its side, so nothing else keeps this off the edge.
-        .padding(.top, height == .compact ? 16 : 0)
+        .padding(.top, isFlat ? 8 : 0)
     }
 }
 
@@ -158,10 +170,11 @@ extension View {
     }
 }
 
-/// How reading or face matching is going. Shrinks beside the tabs when they do.
+/// How reading or face matching is going. Above the tabs, where it shrinks when they do, or at the top of a sideways page.
 struct ProgressStrip: View {
     /// On the People tab, faces are the news.
     var prefersFaces: Bool
+    var isInHeader = false
     var open: () -> Void
     @Environment(LibraryModel.self) private var library
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
@@ -190,10 +203,10 @@ struct ProgressStrip: View {
                     words(isFaces ? "Faces" : "Reading", nil)
                 }
             }
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal, isInHeader ? 0 : 16)
+            .frame(maxWidth: .infinity, minHeight: isInHeader ? 44 : nil, maxHeight: isInHeader ? nil : .infinity)
             // Glass alone lets a dark photo through, and then ink can't be read on it.
-            .background(Color.paper.opacity(0.8))
+            .background(isInHeader ? .clear : Color.paper.opacity(0.8))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

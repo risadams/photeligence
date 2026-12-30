@@ -13,7 +13,7 @@ struct PhonePeople: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                PhoneHeader(title: "People", note: "Name someone once and they get their own album.", settings: settings)
+                PhoneHeader(title: "People", note: "Name someone once and they get their own album.", prefersFaces: true, settings: settings)
                 Group {
                     if library.strangers.isEmpty, library.namedPeople.isEmpty {
                         // Nobody to show yet, so the settings are the page.
