@@ -44,7 +44,10 @@ struct SettingsView: View {
                     if SharingModel.isSetUp { section("Your devices") { SharingSettings(sharing: library.sharing) } }
                     section("Your data") { DeleteEverything() }
                     Color.paperEdge.frame(height: 1)
-                    Link(destination: PrivacyLink.page) { row("Privacy policy", "arrow.up.right") }
+                    Link(destination: Site.help) { row("Get help", "arrow.up.right") }
+                        .buttonStyle(.plain).accessibilityIdentifier("get help")
+                    Color.paperEdge.frame(height: 1)
+                    Link(destination: Site.privacy) { row("Privacy policy", "arrow.up.right") }
                         .buttonStyle(.plain).accessibilityIdentifier("privacy policy")
                     Color.paperEdge.frame(height: 1)
                     NavigationLink {

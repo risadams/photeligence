@@ -177,19 +177,23 @@ final class ApprovalTests: XCTestCase {
         }
     }
 
-    func testThePrivacyPolicyOpens() {
+    func testHelpAndThePrivacyPolicyOpen() {
         let app = XCUIApplication()
         app.start()
         app.openSettings()
-        let policy = app.element("privacy policy")
-        app.reach(policy)
-        snap(app, "16 end of settings")
-        policy.tap()
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
-        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 20))
-        // Long enough for the page to load, for the picture. It isn't checked, so this passes without a network.
-        _ = safari.staticTexts["Delete everything"].waitForExistence(timeout: 8)
-        snap(safari, "17 policy")
+        for (index, page) in ["privacy policy", "get help"].enumerated() {
+            let link = app.element(page)
+            app.reach(link)
+            if index == 0 { snap(app, "16 end of settings") }
+            link.tap()
+            XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 20), "Nothing opened for \(page)")
+            // Long enough for the page to load, for the picture. It isn't checked, so this passes without a network.
+            Thread.sleep(forTimeInterval: 5)
+            snap(safari, "1\(index + 7) \(page)")
+            app.activate()
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        }
     }
 
     func testGoingBackFromEveryScreen() {

@@ -97,7 +97,7 @@ struct ReadingView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Your data").font(.heading).accessibilityAddTraits(.isHeader)
                 DeleteEverything()
-                PrivacyLink()
+                HStack(spacing: 24) { HelpLink(); PrivacyLink() }
             }
         }
     }
@@ -178,13 +178,13 @@ struct AboutView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Your own devices read your photos, using Apple's built-in model. Place names are looked up on the device too. No account, and no map service.")
                     .foregroundStyle(Color.inkSoft)
-                PrivacyLink()
+                HStack(spacing: 24) { HelpLink(); PrivacyLink() }
             }
             Rule()
-            credit("Place names", "Towns from GeoNames, used under the Creative Commons Attribution 4.0 licence. Neighbourhoods and districts were left out.", "https://www.geonames.org")
+            credit("Place names", "Towns from GeoNames, used under the Creative Commons Attribution 4.0 license. Neighborhoods and districts were left out.", "https://www.geonames.org")
             credit("Park outlines", "From the US National Park Service, simplified.", "https://www.nps.gov")
-            credit("Activity check", "SigLIP 2 by Google, used under the Apache 2.0 licence. Changed: only its image half is here, compressed.", "https://huggingface.co/google/siglip2-base-patch16-224")
-            credit("Face matching", "AuraFace by fal, used under the Apache 2.0 licence. Changed: only its recogniser is here, compressed. Faces are found with Apple's Vision.", "https://huggingface.co/fal/AuraFace-v1")
+            credit("Activity check", "SigLIP 2 by Google, used under the Apache 2.0 license. Changed: only its image half is here, compressed.", "https://huggingface.co/google/siglip2-base-patch16-224")
+            credit("Face matching", "AuraFace by fal, used under the Apache 2.0 license. Changed: only its recognizer is here, compressed. Faces are found with Apple's Vision.", "https://huggingface.co/fal/AuraFace-v1")
             credit("Type", "Fraunces, Caveat and JetBrains Mono, used under the SIL Open Font License 1.1.", "https://openfontlicense.org")
         }
     }
