@@ -1,0 +1,101 @@
+# What it does with *your photos*
+
+Your own devices read your photos, and the app sends us nothing. It has no account, no ads and no trackers. Face matching stays off until you turn it on, and face data never leaves the device that made it.
+
+This is the privacy policy for Photeligence on iPhone, iPad and Mac. In effect from December 30, 2026.
+
+| What | On your device | In your own iCloud | Sent to us |
+| :--- | :--- | :--- | :--- |
+| Your photos | Yes, in Photos | Not by this app | Never |
+| Notes about each photo | Yes | If sharing is on | Never |
+| Names, albums, descriptions, rules | Yes | If sharing is on | Never |
+| Face data | If you turn it on | Never | Never |
+| Your contacts | Read if you allow it, not saved | Never | Never |
+
+Sharing between your devices is on from the start, and you can turn it off. “We” and “us” means Ris Adams, who makes Photeligence.
+
+## What the app *looks at*
+
+**Your photos.** With your permission, the app looks through your photo library, apart from videos and hidden photos. It uses each photo's picture, date and location, and whether it's a screenshot. If a photo is only in iCloud, the app asks Photos to download it. You can turn that off.
+
+**Notes about each photo.** The app reads each photo with Apple's built-in model and smaller ones that come with the app. They all run on your device. For each photo it writes down one sentence saying what's in the picture, what kind of picture it is, what people are doing, the kind of place, the occasion, up to four things it can see, and how many faces there are. It counts faces even when face matching is off, but a count doesn't say whose they are. If the picture is a screenshot or a document, the sentence can mention what's on it.
+
+**Places.** Place names come from a list inside the app, so your photos' locations aren't sent to a map service. The app doesn't ask where your device is.
+
+**Your answers.** The app remembers the albums you approved or turned down and which photos were in them, the names you've given people, the albums you've described, the rules you've built, and your settings.
+
+**What it's for.** All of this is used to suggest albums and make the ones you approve, and for nothing else. It isn't used for advertising or marketing, or to train models. The app adds albums to Photos only when you approve them, and it never edits or deletes a photo.
+
+## Face matching is *your choice*
+
+Face matching groups photos of the same person, so you can name them once and get an album of them. It's off until you turn it on.
+
+**What it makes.** While it's on, the app finds the faces in your photos and measures each clear one. A measurement is a list of 512 numbers. The app saves it with where the face is in the photo and how clear it is, and keeps an average for each person it groups. Some laws call this biometric data.
+
+**Who it covers.** It measures every face that's clear enough, including children's and those of people who don't use the app.
+
+**What it's for.** Face data is used to group your photos, suggest albums of people and suggest names, and for nothing else.
+
+**Where it's kept.** Only on the device that made it. It isn't shared through iCloud, it's left out of backups, and neither we nor anyone else receives it.
+
+**How long it's kept.** Until one of these happens:
+
+- **You tap “Delete face data”.** All of it is deleted from that device and face matching turns off. If your devices share through iCloud, the others delete theirs when they next open the app and connect. If sharing is off, do this on each device.
+- **You choose “Don't group this person”.** That person's measurements are deleted, and this can't be undone. The app keeps a list of the photos they were in, without a name, so your other devices can delete theirs too. If the same person turns up in ten new photos, the app may ask about them again.
+- **A photo is deleted or hidden.** Its measurements are deleted the next time the app looks through your library. The average for someone you've already answered about stays until you do one of the two things above.
+- **You delete the app from an iPhone or iPad.** The face data on that device goes with it. A Mac needs one more step, which is under “How to delete things”.
+
+Turning face matching off stops new measurements. It doesn't delete the ones already made.
+
+### Names from Contacts
+
+This is a separate switch. It's off until you turn it on, and your device asks for your permission first. The app measures the face in each contact photo and suggests a name when one looks like a person in your photos. Contact names and measurements are held in memory while the app runs and are never saved. You confirm each name, and a name you confirm becomes the name of an album. The app never changes Contacts.
+
+## Sharing goes through *your own iCloud*
+
+If your device is signed in to iCloud, the app shares its notes about your photos, your answers and your face matching settings with your other devices, so they can split the work. That includes the names you've given people and which photos they're in. It doesn't include the photos themselves or any face data. Each device goes by a made-up ID, not its real name.
+
+This is kept in the private part of your iCloud account, which we can't see into. Apple encrypts it. If you've turned on Advanced Data Protection, the files the app keeps there are end-to-end encrypted, so Apple can't read them either. iCloud is run by Apple under [Apple's privacy policy](https://www.apple.com/legal/privacy/).
+
+Turning sharing off stops new things from being sent. What's already in iCloud stays until you delete it.
+
+## What *can* reach us
+
+None of this comes from the app itself.
+
+- **Reports from Apple.** Apple gives us totals, such as how many people downloaded the app. If you've agreed in your device's settings to share analytics with app developers, it also gives us usage totals and crash reports. A crash report says what the app was doing when it stopped and what kind of device it was on. The app doesn't put your photos, names or notes in it.
+- **TestFlight.** If you test an early version, Apple sends us crash reports and how you use the test version, with your device model and system version. If we invited you by email, we see your name and email address. We also get any feedback and screenshots you send.
+- **Emails.** If you write to us, we get your address and what you wrote. We use it to answer you, and delete it after 12 months.
+
+We use these to fix and improve the app and to answer you. We don't sell them or share them with anyone. If we ever need another company to handle any of it, that company will have to protect it at least as well as this policy does, and we'll say so here first.
+
+## How to *delete things*
+
+We don't have your photos, notes or face data, so we can't look them up or delete them for you. You can do all of it yourself.
+
+| To do this | Go here |
+| :--- | :--- |
+| Stop the app seeing your photos or contacts | In your device's settings, open Privacy & Security, then Photos or Contacts. What the app has already noted stays until you delete it. |
+| Turn off face matching, or delete face data | On iPhone and iPad, open the app's Settings. On a Mac, open People. |
+| Turn off sharing | On iPhone and iPad, open the app's Settings. On a Mac, click the reading progress in the sidebar. |
+| Delete what's in iCloud | On iPhone and iPad, open the Settings app, tap your name, then iCloud, then Storage, then Photeligence. On a Mac, open System Settings, click your name, then iCloud, then Manage, then Photeligence. Your devices then stop sharing and don't put it back. Each keeps its own copy. |
+| Delete everything on an iPhone or iPad | Delete the app. What's in iCloud is separate, so delete that too. |
+| Delete everything on a Mac | Moving the app to the Trash leaves its data behind. In Finder, hold Option, open the Go menu and choose Library. Open Containers and delete the Photeligence folder. What's in iCloud is separate, so delete that too. |
+
+Until you do one of these, the app keeps its notes and your answers. Deleting a photo doesn't delete the note about it, and deleting an album doesn't delete the name you gave it. Backups of your device can include the notes and your answers, but not face data.
+
+## *Children*
+
+The app sends us nothing about anyone, children included. If a child sends us an email or TestFlight feedback, write to us and we'll delete it.
+
+## This *website*
+
+These pages don't use cookies or count visitors. They remember which ones you've read, and whether you like them light or dark, in your own browser. The site is on GitHub Pages, and [GitHub logs visitors' IP addresses](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection) for security. We don't see that log.
+
+## If this policy *changes*
+
+The new version will be on this page, with a new date. If a future version of the app would send us anything, it'll ask you first.
+
+## *Questions*
+
+Write to [photeligence@risadams.com](mailto:photeligence@risadams.com). You can also ask us to delete an email or TestFlight feedback you've sent us.

@@ -1,0 +1,20 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+
+# Signing and secrets stay on this computer.
+Config/Local.xcconfig
+*.p8
+*.p12
+*.pem
+*.key
+*.cer
+*.mobileprovision
+.env*
+
+# The docs site: its packages, and what they build.
+docs-site/node_modules/
+docs-site/build/
+docs-site/.docusaurus/
