@@ -97,6 +97,7 @@ struct ReadingView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Your data").font(.heading).accessibilityAddTraits(.isHeader)
                 DeleteEverything()
+                PrivacyLink()
             }
         }
     }
@@ -174,8 +175,11 @@ struct AboutView: View {
                     Text("Version \(Self.version)").font(.count).foregroundStyle(Color.inkMute)
                 }
             }
-            Text("Your own devices read your photos, using Apple's built-in model. Place names are looked up on the device too. No account, and no map service.")
-                .foregroundStyle(Color.inkSoft)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Your own devices read your photos, using Apple's built-in model. Place names are looked up on the device too. No account, and no map service.")
+                    .foregroundStyle(Color.inkSoft)
+                PrivacyLink()
+            }
             Rule()
             credit("Place names", "Towns from GeoNames, used under the Creative Commons Attribution 4.0 licence. Neighbourhoods and districts were left out.", "https://www.geonames.org")
             credit("Park outlines", "From the US National Park Service, simplified.", "https://www.nps.gov")

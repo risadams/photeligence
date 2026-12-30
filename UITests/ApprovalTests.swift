@@ -148,6 +148,7 @@ final class ApprovalTests: XCTestCase {
         app.launch()
         let allow = app.buttons["allow"]
         XCTAssertTrue(allow.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.element("privacy policy").isHittable, "The policy can be read before saying yes")
         snap(app, "7 start")
         allow.tap()
         let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
@@ -176,6 +177,21 @@ final class ApprovalTests: XCTestCase {
         }
     }
 
+    func testThePrivacyPolicyOpens() {
+        let app = XCUIApplication()
+        app.start()
+        app.openSettings()
+        let policy = app.element("privacy policy")
+        app.reach(policy)
+        snap(app, "16 end of settings")
+        policy.tap()
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 20))
+        // Long enough for the page to load, for the picture. It isn't checked, so this passes without a network.
+        _ = safari.staticTexts["Delete everything"].waitForExistence(timeout: 8)
+        snap(safari, "17 policy")
+    }
+
     func testGoingBackFromEveryScreen() {
         let app = XCUIApplication()
         app.start()
@@ -189,6 +205,7 @@ final class ApprovalTests: XCTestCase {
                 app.goBack()
             }
             app.openSettings()
+            XCTAssertTrue(app.element("privacy policy").exists, "Apple wants the policy easy to find, so it's in Settings")
             app.reach(app.buttons["about"])
             app.buttons["about"].tap()
             let back = app.navigationBars.buttons.firstMatch

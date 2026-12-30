@@ -44,15 +44,13 @@ struct SettingsView: View {
                     if SharingModel.isSetUp { section("Your devices") { SharingSettings(sharing: library.sharing) } }
                     section("Your data") { DeleteEverything() }
                     Color.paperEdge.frame(height: 1)
+                    Link(destination: PrivacyLink.page) { row("Privacy policy", "arrow.up.right") }
+                        .buttonStyle(.plain).accessibilityIdentifier("privacy policy")
+                    Color.paperEdge.frame(height: 1)
                     NavigationLink {
                         AboutView().background(Color.paper.ignoresSafeArea()).toolbarVisibility(.visible, for: .navigationBar)
                     } label: {
-                        HStack {
-                            Text("About and credits")
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.inkMute)
-                        }
-                        .frame(minHeight: 56).contentShape(.rect)
+                        row("About and credits", "chevron.right")
                     }
                     .buttonStyle(.plain).accessibilityIdentifier("about")
                 }
@@ -73,6 +71,15 @@ struct SettingsView: View {
             content()
         }
         .padding(.bottom, 16)
+    }
+
+    private func row(_ title: String, _ icon: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Image(systemName: icon).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.inkMute).accessibilityHidden(true)
+        }
+        .frame(minHeight: 56).contentShape(.rect)
     }
 
     private func note(_ text: String) -> some View { Text(text).font(.small).foregroundStyle(Color.inkMute) }

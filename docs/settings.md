@@ -38,3 +38,5 @@ The two face switches change on all your sharing devices at once. The reading on
 | Delete everything | | Deletes what the app has read, your answers and any face data, here and in iCloud. Your photos and albums stay. Can't be undone |
 
 Afterwards it's as if you'd just installed it, except that reading, faces and sharing wait for you to turn them on. It may suggest albums you already have, because it's forgotten making them. Your other devices keep their own copy, so [do it on each one](privacy.md#how-to-delete-things).
+
+The [privacy policy](privacy.md) is linked at the bottom, above the credits. It's also on the first screen, so you can read it before you say yes to anything. On a Mac, look on the page behind the reading progress, or in **About Photeligence**.

@@ -10,9 +10,12 @@ struct StartView: View {
             Text("Your own devices read the photos. You approve each album before it goes into Photos.").foregroundStyle(Color.inkSoft)
             Text("It needs full access. Apps with limited access can't create albums.").foregroundStyle(Color.inkSoft)
         } action: {
-            Button("Allow full access") { Task { await library.askForAccess() } }
-                .buttonStyle(.primary)
-                .accessibilityIdentifier("allow")
+            VStack(spacing: 6) {
+                Button("Allow full access") { Task { await library.askForAccess() } }
+                    .buttonStyle(.primary)
+                    .accessibilityIdentifier("allow")
+                PrivacyLink("Read the privacy policy")
+            }
         }
     }
 }
@@ -45,6 +48,16 @@ struct AccessView: View {
     #else
     static let settings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Photos")!
     #endif
+}
+
+/// Opens the policy in the browser. Apps that are already out open this address, so the page has to stay where it is.
+struct PrivacyLink: View {
+    static let page = URL(string: "https://risadams.github.io/photeligence/privacy")!
+    var title: String
+
+    init(_ title: String = "Privacy policy") { self.title = title }
+
+    var body: some View { Link(title, destination: Self.page).buttonStyle(.quiet).accessibilityIdentifier("privacy policy") }
 }
 
 struct UnsupportedView: View {
