@@ -2,7 +2,7 @@
 
 Your own devices read your photos, and the app sends us nothing. It has no account, no ads and no trackers. Face matching stays off until you turn it on, and face data never leaves the device that made it.
 
-This is the privacy policy for Photeligence on iPhone, iPad and Mac. In effect from **`[date]`**.
+This is the privacy policy for Photeligence on iPhone, iPad and Mac. In effect from December 30, 2026.
 
 | What | On your device | In your own iCloud | Sent to us |
 | :--- | :--- | :--- | :--- |
@@ -12,7 +12,7 @@ This is the privacy policy for Photeligence on iPhone, iPad and Mac. In effect f
 | Face data | If you turn it on | Never | Never |
 | Your contacts | Read if you allow it, not saved | Never | Never |
 
-Sharing between your devices is on from the start, and you can turn it off. “We” and “us” means **`[your name or company]`**, who makes Photeligence.
+Sharing between your devices is on from the start, and you can turn it off. “We” and “us” means Ris Adams, who makes Photeligence.
 
 ## What the app *looks at*
 
@@ -65,7 +65,7 @@ None of this comes from the app itself.
 
 - **Reports from Apple.** Apple gives us totals, such as how many people downloaded the app. If you've agreed in your device's settings to share analytics with app developers, it also gives us usage totals and crash reports. A crash report says what the app was doing when it stopped and what kind of device it was on. The app doesn't put your photos, names or notes in it.
 - **TestFlight.** If you test an early version, Apple sends us crash reports and how you use the test version, with your device model and system version. If we invited you by email, we see your name and email address. We also get any feedback and screenshots you send.
-- **Emails.** If you write to us, we get your address and what you wrote. We use it to answer you, and delete it after **`[12 months]`**.
+- **Emails.** If you write to us, we get your address and what you wrote. We use it to answer you, and delete it after 12 months.
 
 We use these to fix and improve the app and to answer you. We don't sell them or share them with anyone. If we ever need another company to handle any of it, that company will have to protect it at least as well as this policy does, and we'll say so here first.
 
@@ -98,4 +98,4 @@ The new version will be on this page, with a new date. If a future version of th
 
 ## *Questions*
 
-Write to **`[contact email]`**. You can also ask us to delete an email or TestFlight feedback you've sent us.
+Write to [photeligence@risadams.com](mailto:photeligence@risadams.com). You can also ask us to delete an email or TestFlight feedback you've sent us.

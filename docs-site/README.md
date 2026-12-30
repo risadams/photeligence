@@ -62,12 +62,11 @@ The pictures of the app, in `../docs/img`, are the app's own screens showing tho
 
 ## Publishing
 
-[`.github/workflows/docs.yml`](../.github/workflows/docs.yml) builds the site for every pull request that touches the docs. It publishes to GitHub Pages, from a `gh-pages` branch, only when the repository variable `PUBLISH_DOCS` is `true`, and never while the privacy policy still has blanks. To turn publishing on:
+[`.github/workflows/docs.yml`](../.github/workflows/docs.yml) builds the site for every pull request that touches the docs. It publishes to GitHub Pages, from a `gh-pages` branch, only when the repository variable `PUBLISH_DOCS` is `true`, and never while [the privacy policy](../docs/privacy.md) has a blank like `[this]` in it. To turn publishing on:
 
-1. Fill in the blanks in [`../docs/privacy.md`](../docs/privacy.md). They're the four things in square brackets.
-2. In the repository's settings, add the variable `PUBLISH_DOCS` with the value `true`.
-3. Run the workflow by hand, or push a change to the docs to `main`. It makes the `gh-pages` branch.
-4. Under Pages, choose "Deploy from a branch" and pick `gh-pages`.
+1. In the repository's settings, add the variable `PUBLISH_DOCS` with the value `true`.
+2. Run the workflow by hand, or push a change to the docs to `main`. It makes the `gh-pages` branch.
+3. Under Pages, choose "Deploy from a branch" and pick `gh-pages`.
 
 The address is set in [`docusaurus.config.js`](docusaurus.config.js) as `url` and `baseUrl`.
 
