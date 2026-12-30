@@ -41,8 +41,9 @@ Face matching groups photos of the same person, so you can name them once and ge
 **How long it's kept.** Until one of these happens:
 
 - **You tap “Delete face data”.** All of it is deleted from that device and face matching turns off. If your devices share through iCloud, the others delete theirs when they next open the app and connect. If sharing is off, do this on each device.
-- **You choose “Don't group this person”.** That person's measurements are deleted, and this can't be undone. The app keeps a list of the photos they were in, without a name, so your other devices can delete theirs too. If the same person turns up in ten new photos, the app may ask about them again.
-- **A photo is deleted or hidden.** Its measurements are deleted the next time the app looks through your library. The average for someone you've already answered about stays until you do one of the two things above.
+- **You tap “Delete everything”.** The face data on that device goes with the rest. Your other devices keep theirs until you do the same there.
+- **You choose “Don't group this person”.** That person's measurements are deleted, and this can't be undone. The app keeps a list of the photos they were in, without a name, so the devices you share with can delete theirs too. If the same person turns up in ten new photos, the app may ask about them again.
+- **A photo is deleted or hidden.** Its measurements are deleted the next time the app looks through your library. The average for someone you've already answered about stays until you do one of the three things above.
 - **You delete the app from an iPhone or iPad.** The face data on that device goes with it. A Mac needs one more step, which is under “How to delete things”.
 
 Turning face matching off stops new measurements. It doesn't delete the ones already made.
@@ -56,6 +57,8 @@ This is a separate switch. It's off until you turn it on, and your device asks f
 If your device is signed in to iCloud, the app shares its notes about your photos, your answers and your face matching settings with your other devices, so they can split the work. That includes the names you've given people and which photos they're in. It doesn't include the photos themselves or any face data. Each device goes by a made-up ID, not its real name.
 
 This is kept in the private part of your iCloud account, which we can't see into. Apple encrypts it. If you've turned on Advanced Data Protection, the files the app keeps there are end-to-end encrypted, so Apple can't read them either. iCloud is run by Apple under [Apple's privacy policy](https://www.apple.com/legal/privacy/).
+
+When a photo is deleted or hidden, the device that sent the note about it takes that note out of iCloud the next time it looks through your library and connects.
 
 Turning sharing off stops new things from being sent. What's already in iCloud stays until you delete it.
 
@@ -78,11 +81,15 @@ We don't have your photos, notes or face data, so we can't look them up or delet
 | Stop the app seeing your photos or contacts | In your device's settings, open Privacy & Security, then Photos or Contacts. What the app has already noted stays until you delete it. |
 | Turn off face matching, or delete face data | On iPhone and iPad, open the app's Settings. On a Mac, open People. |
 | Turn off sharing | On iPhone and iPad, open the app's Settings. On a Mac, click the reading progress in the sidebar. |
-| Delete what's in iCloud | On iPhone and iPad, open the Settings app, tap your name, then iCloud, then Storage, then Photeligence. On a Mac, open System Settings, click your name, then iCloud, then Manage, then Photeligence. Your devices then stop sharing and don't put it back. Each keeps its own copy. |
-| Delete everything on an iPhone or iPad | Delete the app. What's in iCloud is separate, so delete that too. |
-| Delete everything on a Mac | Moving the app to the Trash leaves its data behind. In Finder, hold Option, open the Go menu and choose Library. Open Containers and delete the Photeligence folder. What's in iCloud is separate, so delete that too. |
+| Delete everything | On iPhone and iPad, open the app's Settings. On a Mac, click the reading progress in the sidebar. Then tap **Delete everything**. It deletes the app's notes, your answers and any face data from that device, and the app's copy in iCloud. Do it on each of your devices. |
+| Delete only what's in iCloud | On iPhone and iPad, open the Settings app, tap your name, then iCloud, then Storage, then Photeligence. On a Mac, open System Settings, click your name, then iCloud, then Manage, then Photeligence. Your devices then stop sharing and don't put it back. Each keeps its own copy. |
+| Remove the app | Tap **Delete everything** first. Deleting the app doesn't delete what's in iCloud, and on a Mac, moving it to the Trash leaves its data behind. |
 
-Until you do one of these, the app keeps its notes and your answers. Deleting a photo doesn't delete the note about it, and deleting an album doesn't delete the name you gave it. Backups of your device can include the notes and your answers, but not face data.
+**What “Delete everything” does.** Your photos stay where they are, and so do the albums in Photos. Reading, face matching and sharing are turned off, or the app would write it all down again. Until you turn them back on, all it remembers is that they're off. Your other devices stop sharing the next time they connect, and keep their own copy. If the app can't reach iCloud, it tells you, and tries again each time you open it until the copy there is gone. Apple clears deleted files from its servers on its own schedule.
+
+**What goes by itself.** When you delete a photo or hide it, the note about it goes the next time the app looks through your library, which it does each time you open it. An album you've answered about keeps its list of photos, which can still have the ID of a deleted one, but not what was in it. Deleting an album doesn't delete the name you gave it.
+
+**What stays.** Until you do one of these things, the app keeps its notes and your answers. Backups of your device can include them, but not face data, and deleting everything doesn't change the backups you already have.
 
 ## *Children*
 

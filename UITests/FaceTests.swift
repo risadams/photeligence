@@ -178,7 +178,7 @@ final class FaceTests: XCTestCase {
         // Off only pauses. Whoever was already found stays.
         app.openSettings()
         flipMatching()
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Paused on all'")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Paused' AND label CONTAINS 'no new faces'")).firstMatch.waitForExistence(timeout: 10))
         snap("5 paused")
         app.closeSettings()
         expectStrangers(1)
@@ -190,12 +190,71 @@ final class FaceTests: XCTestCase {
         app.reach(app.buttons["confirm delete"])
         app.buttons["confirm delete"].tap()
         XCTAssertTrue(app.element("deleted").waitForExistence(timeout: 20))
+        // A simulator isn't signed in to iCloud, so nothing here reaches another device, and it mustn't say so.
+        XCTAssertTrue(app.element("deleted").label.hasPrefix("Face data deleted from this device."), app.element("deleted").label)
         snap("7 deleted")
         app.closeSettings()
         expectStrangers(0)
         app.showPeople()
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'June'")).firstMatch.waitForExistence(timeout: 10), "Names stay")
         snap("8 people")
+    }
+
+    /// Leaves an app that has nothing written down.
+    func testDeletingEverything() {
+        turnOnAndWait()
+        openStranger()
+        name("June")
+        approve.tap()
+        XCTAssertTrue(outcome.waitForExistence(timeout: 20))
+        leaveStranger()
+        expectStrangers(2)
+
+        app.openSettings()
+        // Its place in the list depends on what else there is to say, and a page that's still growing moves under a tap.
+        app.reach(app.buttons["delete everything"])
+        snap("3 settings")
+        app.buttons["delete everything"].tap()
+        let question = app.alerts["Delete everything?"]
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        snap("4 asks")
+        question.buttons["Keep it"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 10))
+        XCTAssertFalse(app.element("everything news").exists)
+        app.buttons["delete everything"].tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        question.buttons["Delete"].tap()
+        let news = app.text("everything news", startsWith: "Everything's deleted from this device")
+        XCTAssertTrue(news.waitForExistence(timeout: 30))
+        // A simulator isn't signed in, so it can't say that the copy in iCloud is gone.
+        XCTAssertTrue(app.text("everything news", startsWith: "Everything's deleted from this device. It isn't signed in to iCloud").waitForExistence(timeout: 30), news.label)
+        app.reach(news)
+        snap("5 deleted")
+        app.closeSettings()
+        expectNothingLeft()
+
+        // Nor does it come back, or start again by itself.
+        app.terminate()
+        app.start(readOnBattery: true)
+        expectNothingLeft()
+        snap("7 afterwards")
+    }
+
+    private func expectNothingLeft() {
+        expectStrangers(0)
+        app.openSettings()
+        XCTAssertEqual(app.staticTexts["status"].label, "Paused")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '0 of '")).firstMatch.exists)
+        app.reach(app.switches["match faces"])
+        XCTAssertEqual(app.switches["match faces"].value as? String, "0")
+        XCTAssertFalse(app.buttons["delete faces"].exists)
+        app.reach(app.switches["sharing"])
+        XCTAssertEqual(app.switches["sharing"].value as? String, "0")
+        snap("6 settings afterwards")
+        app.closeSettings()
+        app.showPeople()
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'June'")).firstMatch.exists)
+        app.showProposals()
     }
 
     /// For iPhone. Needs access to Contacts, with photos there of two of the three people. The third person's photos are all

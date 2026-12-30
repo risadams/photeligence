@@ -13,6 +13,9 @@ final class SharingModel {
     static var isSetUp: Bool { container != nil }
 
     private(set) var status = Courier.Status.off
+    /// What became of the copy in iCloud, once the owner asked for everything to be deleted.
+    enum CloudCopy { case deleting, deleted, noAccount, unreachable }
+    private(set) var cloudCopy: CloudCopy?
     var isOn: Bool {
         didSet {
             guard isOn != oldValue else { return }
@@ -27,12 +30,14 @@ final class SharingModel {
     @ObservationIgnored private let defaults = UserDefaults.standard
     @ObservationIgnored private let mailbox: Mailbox
     @ObservationIgnored private var courier: Courier?
-    @ObservationIgnored private var isPosting = false
+    @ObservationIgnored private var posting: Task<Void, Never>?
+    @ObservationIgnored private var deleting: Task<Void, Never>?
     @ObservationIgnored private var lastCheck = Date.distantPast
 
     init(folder: URL) {
         mailbox = Mailbox(folder: folder.appending(path: "sharing", directoryHint: .isDirectory))
         isOn = Self.isSetUp && !defaults.bool(forKey: "sharingOff")
+        if defaults.bool(forKey: "cloudCopyMustGo") { cloudCopy = .unreachable }
         guard let container = Self.container else { return }
         let courier = Courier(container: container, mailbox: mailbox)
         self.courier = courier
@@ -52,8 +57,15 @@ final class SharingModel {
     /// Another device has been reading lately, so this one should start from the other end.
     var othersAreReading: Bool { defaults.double(forKey: "othersReadAt") > Date.now.timeIntervalSinceReferenceDate - 24 * 3600 }
 
+    /// Whether the other devices hear about what's decided here. They may have to connect first.
+    var reachesOthers: Bool { isOn && status != .noAccount && status != .full }
+
     func start() async {
-        guard isOn else { return }
+        // Sharing again before this is done would bring back what was meant to go.
+        await finishDeleting()
+        guard isOn, cloudCopy != .deleting else { return }
+        guard cloudCopy != .unreachable else { return status = .waiting }
+        cloudCopy = nil
         lastCheck = .now
         await courier?.start()
     }
@@ -73,15 +85,25 @@ final class SharingModel {
     // MARK: Sending
 
     func send(readings: [String: SavedReading], decisions: [Decision], wishes: [Wish], settings: SharedSettings) async {
-        guard isOn, let courier, !isPosting else { return }
-        isPosting = true
-        defer { isPosting = false }
+        guard isOn, posting == nil else { return }
+        let task = Task { await post(readings: readings, decisions: decisions, wishes: wishes, settings: settings) }
+        posting = task
+        await task.value
+        posting = nil
+    }
+
+    private func post(readings: [String: SavedReading], decisions: [Decision], wishes: [Wish], settings: SharedSettings) async {
+        guard let courier else { return }
+        // Before there's anything new to send, because taking back may be all there is to do.
+        await courier.sendWaiting()
         let unsent = await mailbox.unsent(readings: readings, decisions: decisions)
         let newSettings = await mailbox.isUnsent(settings) ? settings : nil
         let newWishes = await mailbox.unsent(wishes)
         guard !unsent.readings.isEmpty || !unsent.decisions.isEmpty || !newWishes.isEmpty || newSettings != nil else { return }
         let ids = Set(unsent.readings.map(\.id)).union(unsent.decisions.flatMap { $0.offered.union($0.added).union([$0.album].compactMap(\.self)) })
         let cloud = await Task.detached(priority: .utility) { PhotoLibrary.cloudIDs(for: Array(ids)) }.value
+        // That can take a while, and sharing may have been turned off meanwhile.
+        guard isOn else { return }
 
         // Anything iCloud can't name yet waits for next time.
         let decided = unsent.decisions.filter { $0.album == nil || cloud[$0.album!] != nil }
@@ -99,7 +121,7 @@ final class SharingModel {
                 try await mailbox.post(Parcel(device: device, readings: [], decisions: described, wishes: words, cloud: cloud), readings: [])
             }
             if !rules.isEmpty { try await mailbox.post(Parcel(device: device, readings: [], decisions: [], wishes: rules, cloud: cloud), readings: []) }
-            for start in stride(from: 0, to: read.count, by: 100) {
+            for start in stride(from: 0, to: read.count, by: 100) where isOn {
                 let some = Array(read[start..<min(start + 100, read.count)])
                 try await mailbox.post(Parcel(device: device, readings: some, decisions: [], cloud: cloud), readings: some.map(\.id))
             }
@@ -122,10 +144,50 @@ final class SharingModel {
         try await mailbox.finish(delivery)
     }
 
+    // MARK: Deleting
+
+    /// Photos that are gone from the library. What was read from them has to go from iCloud too.
+    func takeBack(_ gone: Set<String>) async throws { try await mailbox.takeBack(gone) }
+
+    /// Stops sharing and forgets all about it on this device. The copy in iCloud is next, and is remembered until it's done.
+    func forget() async {
+        guard Self.isSetUp else { return }
+        defaults.set(true, forKey: "cloudCopyMustGo")
+        cloudCopy = .deleting
+        isOn = false
+        await posting?.value
+        await courier?.stop()
+        await mailbox.forget()
+        for key in ["sharingDevice", "othersReadAt"] { defaults.removeObject(forKey: key) }
+    }
+
+    /// Another try at what couldn't be reached before.
+    func finishDeleting() async { if defaults.bool(forKey: "cloudCopyMustGo") { await deleteCloudCopy() } }
+
+    /// Calls that overlap share one try. A second one could finish after sharing had started afresh, and delete that.
+    func deleteCloudCopy() async {
+        guard let courier else { return }
+        let task = deleting ?? Task {
+            cloudCopy = .deleting
+            switch await courier.deleteEverything() {
+            case .done: cloudCopy = .deleted
+            case .noAccount: cloudCopy = .noAccount
+            case .unreachable: cloudCopy = .unreachable
+            }
+            // Not kept when there's no account: whoever signs in here next may be someone else.
+            if cloudCopy != .unreachable { defaults.removeObject(forKey: "cloudCopyMustGo") }
+            deleting = nil
+        }
+        deleting = task
+        await task.value
+    }
+
     private func hear(_ news: Courier.News) {
         switch news {
         case .arrived: Task { await changed?() }
         case .status(let new):
+            // Stopping turns the switch off, and "off" mustn't cover up why.
+            if new == .off, status == .stopped, !isOn { return }
             status = new
             if new == .stopped { isOn = false }
         }
@@ -139,7 +201,7 @@ final class SharingModel {
         case .noAccount: "This device isn't signed in to iCloud, so nothing is shared."
         case .full: "Your iCloud storage is full, so nothing new is being shared."
         case .waiting: "Waiting for iCloud. It will try again by itself."
-        case .stopped: "Sharing stopped, because your iCloud account or the app's data there changed. Turn it on to start again."
+        case .stopped: "Sharing stopped, because your iCloud account changed or the app's data there was deleted. Turn it on to start again."
         }
     }
 }

@@ -42,6 +42,7 @@ struct SettingsView: View {
                         FacePrivacy(isBrief: true)
                     }
                     if SharingModel.isSetUp { section("Your devices") { SharingSettings(sharing: library.sharing) } }
+                    section("Your data") { DeleteEverything() }
                     Color.paperEdge.frame(height: 1)
                     NavigationLink {
                         AboutView().background(Color.paper.ignoresSafeArea()).toolbarVisibility(.visible, for: .navigationBar)

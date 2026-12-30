@@ -203,17 +203,50 @@ private func doing(_ activity: Activity, _ name: String, days: Int, perDay: Int,
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
     let log = ReadingLog(folder: folder)
-    try await log.add(SavedReading(id: "a", reading: nil, failure: .blocked))
-    try await log.add(SavedReading(id: "b", reading: nil, faces: 1))
-    try await log.add(SavedReading(id: "b", reading: nil, faces: 2))
+    try await log.add(SavedReading(id: "a", reading: nil, failure: .blocked), round: 0)
+    try await log.add(SavedReading(id: "b", reading: nil, faces: 1), round: 0)
+    try await log.add(SavedReading(id: "b", reading: nil, faces: 2), round: 0)
     let file = folder.appending(path: "readings-v1.jsonl")
     try (Data(contentsOf: file) + Data(#"{"id":"cut"#.utf8)).write(to: file)
 
     let reopened = ReadingLog(folder: folder)
     #expect(await reopened.load().count == 2)
-    try await reopened.add(SavedReading(id: "c", reading: nil))
+    try await reopened.add(SavedReading(id: "c", reading: nil), round: 0)
     let all = await ReadingLog(folder: folder).load()
     #expect(Set(all.keys) == ["a", "b", "c"] && all["b"]?.faces == 2)
+}
+
+/// What was read from a photo is as private as the photo, so it has to be gone from the file and not only from the list.
+@Test func whatWasReadFromADeletedPhotoIsGoneFromTheFile() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let log = ReadingLog(folder: folder), file = folder.appending(path: "readings-v1.jsonl")
+    for id in ["a", "secret", "b", "secret"] { try await log.add(SavedReading(id: id, reading: nil, failure: .blocked), round: 0) }
+    try await log.remove(["secret", "never read"])
+    #expect(try !String(contentsOf: file, encoding: .utf8).contains("secret"))
+    // Carries on in the new file, not the old one that was open.
+    try await log.add(SavedReading(id: "c", reading: nil), round: 0)
+    #expect(await ReadingLog(folder: folder).load().keys.sorted() == ["a", "b", "c"])
+
+    let before = try Data(contentsOf: file)
+    try await log.remove(["never read"])
+    #expect(try Data(contentsOf: file) == before)
+}
+
+@Test func nothingComesBackAfterEverythingIsDeleted() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let log = ReadingLog(folder: folder), file = folder.appending(path: "readings-v1.jsonl")
+    try await log.deleteEverything(round: 0)
+    try await log.add(SavedReading(id: "a", reading: nil), round: 0)
+    try await log.deleteEverything(round: 1)
+    #expect(!FileManager.default.fileExists(atPath: file.path))
+    // A photo that was being read at the time.
+    try await log.add(SavedReading(id: "late", reading: nil), round: 0)
+    try await log.remove(["a"])
+    #expect(!FileManager.default.fileExists(atPath: file.path))
+    try await log.add(SavedReading(id: "new", reading: nil), round: 1)
+    #expect(await ReadingLog(folder: folder).load().keys.sorted() == ["new"])
 }
 
 @Test func aBrokenDecisionFileIsNotTakenForAnEmptyOne() throws {
@@ -248,4 +281,18 @@ private func doing(_ activity: Activity, _ name: String, days: Int, perDay: Int,
     #expect(album(.holiday, ["late", "next"]).chapters(taken: taken).map(\.length) == [.day, .day])
     #expect(album(.holiday, ["late", "old"]).chapters(taken: taken).map(\.length) == [.year, .year], "A holiday from several years")
     #expect(album(.trip, []).chapters(taken: taken).isEmpty)
+}
+
+/// Removing an album must never touch the photos in it. Photos has separate requests for the two, so the app is kept away
+/// from the one for photos altogether: that's also the one that edits and hides them.
+@Test func nothingInTheAppCanChangeOrDeleteAPhoto() throws {
+    let app = URL(filePath: #filePath).appending(path: "../../../../App").standardizedFileURL
+    let files = try #require(FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+    #expect(files.count > 20, "This isn't looking at the app's code")
+    for file in files {
+        let code = try String(contentsOf: file, encoding: .utf8)
+        for banned in ["PHAssetChangeRequest", "PHAssetCreationRequest", "deleteAssets"] {
+            #expect(!code.contains(banned), "\(file.lastPathComponent) can change photos")
+        }
+    }
 }

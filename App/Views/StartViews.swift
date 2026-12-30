@@ -19,7 +19,10 @@ struct StartView: View {
 
 struct AccessView: View {
     var limited: Bool
+    @Environment(LibraryModel.self) private var library
     @Environment(\.openURL) private var openURL
+    /// Settings can't be reached from here, and turning access off doesn't delete what was read before.
+    @State private var hasNotes = false
 
     var body: some View {
         WashPage {
@@ -29,8 +32,12 @@ struct AccessView: View {
                 : "Turn on full access to Photos in Settings, then come back. Nothing goes into Photos until you approve it.")
                 .foregroundStyle(Color.inkSoft)
         } action: {
-            Button("Open Settings") { openURL(Self.settings) }.buttonStyle(.primary)
+            VStack(alignment: .leading, spacing: 28) {
+                Button("Open Settings") { openURL(Self.settings) }.buttonStyle(.primary)
+                if hasNotes { DeleteEverything() }
+            }
         }
+        .onAppear { hasNotes = library.hasNotes }
     }
 
     #if os(iOS)

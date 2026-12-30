@@ -38,9 +38,23 @@ final class ApprovalTests: XCTestCase {
         snap(app, "3 created")
     }
 
+    /// How many photos are in the library, which leaves out any that were deleted.
+    private func photosInLibrary(_ app: XCUIApplication) -> String {
+        app.openSettings()
+        let count = app.staticTexts.matching(NSPredicate(format: "label MATCHES '.* of .* photos'")).firstMatch
+        XCTAssertTrue(count.waitForExistence(timeout: 10))
+        let total = count.label.components(separatedBy: " of ").last ?? ""
+        app.closeSettings()
+        return total
+    }
+
+    /// Undo removes the album it made. The photos that were in it have to stay in the library.
     func testUndoBringsTheProposalBack() {
         let app = XCUIApplication()
-        app.launch()
+        app.start()
+        XCTAssertTrue(app.element("proposal").waitForExistence(timeout: 60))
+        let before = photosInLibrary(app)
+        XCTAssertFalse(before.hasPrefix("0 "), before)
         openFirstProposal(app).tap()
         let undo = app.buttons["undo"]
         XCTAssertTrue(undo.waitForExistence(timeout: 20))
@@ -49,9 +63,14 @@ final class ApprovalTests: XCTestCase {
         let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
         if alert.waitForExistence(timeout: 5) {
             snap(app, "5 undo asks")
+            XCTAssertTrue(alert.staticTexts["The photos will not be deleted."].exists, alert.debugDescription)
             alert.buttons.element(boundBy: alert.buttons.count - 1).tap()
         }
         XCTAssertTrue(app.buttons["approve"].waitForExistence(timeout: 20))
+        // Long enough to hear about it from Photos, if any had gone.
+        Thread.sleep(forTimeInterval: 5)
+        app.goBack()
+        XCTAssertEqual(photosInLibrary(app), before, "Removing an album took photos out of the library")
     }
 
     func testDismissSurvivesRelaunch() {
@@ -67,6 +86,32 @@ final class ApprovalTests: XCTestCase {
         XCTAssertTrue(app.element("proposal").waitForExistence(timeout: 60))
         // It was the first one, so that's where it would be.
         XCTAssertFalse(app.element("proposal").label.hasPrefix(title), "A dismissed proposal came back")
+    }
+
+    /// It's as if the app had just been installed, so what was turned down is suggested again. The album stays, and so do its photos.
+    func testDeletingEverythingForgetsTheAnswers() {
+        let app = XCUIApplication()
+        app.start()
+        XCTAssertTrue(app.element("proposal").waitForExistence(timeout: 60))
+        let photos = photosInLibrary(app)
+        let approve = openFirstProposal(app), title = app.element("title").value as? String ?? ""
+        XCTAssertFalse(title.isEmpty)
+        approve.tap()
+        XCTAssertTrue(app.staticTexts["outcome"].waitForExistence(timeout: 20))
+        app.goBack()
+
+        app.openSettings()
+        app.reach(app.buttons["delete everything"])
+        app.buttons["delete everything"].tap()
+        app.alerts.buttons["Delete"].tap()
+        XCTAssertTrue(app.text("everything news", startsWith: "Everything's deleted").waitForExistence(timeout: 30))
+        snap(app, "18 deleted")
+        app.closeSettings()
+        let again = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'proposal' AND label BEGINSWITH %@", title)).firstMatch
+        XCTAssertTrue(again.waitForExistence(timeout: 30), "\(title) should be suggested again")
+        XCTAssertFalse(app.staticTexts["Answered since you opened the app"].exists)
+        XCTAssertEqual(photosInLibrary(app), photos)
+        snap(app, "19 afterwards")
     }
 
     /// Run this one where a trip was approved and more photos from it have arrived since.

@@ -45,7 +45,7 @@ extension LibraryModel.Settled {
         case .dismissed where proposal.kind == .person && proposal.addsTo == nil: "Skipped. Photos wasn't touched. I'll ask again if they turn up in more photos."
         case .dismissed where proposal.kind == .described && proposal.addsTo == nil: "Stopped. Photos wasn't touched, and I'm not looking for these any more."
         case .dismissed: "Dismissed. Photos wasn't touched, and I won't suggest this one again."
-        case .forgotten: "They won't be grouped. What I'd measured about this face is deleted here, and your other devices delete theirs."
+        case .forgotten(let onOthers): "They won't be grouped. What I'd measured about this face is deleted here" + (onOthers ? ", and your other devices delete theirs when they next connect." : ".")
         }
     }
 
@@ -140,7 +140,7 @@ struct UndoButton: View {
     @State private var isWorking = false
 
     var body: some View {
-        if item.outcome != .forgotten {
+        if !item.isForgotten {
             Button(isShort ? "Undo" : item.undoLabel) {
                 isWorking = true
                 Task {
@@ -175,7 +175,7 @@ struct ForgetButton: View {
             .confirmationDialog("Don't group this person?", isPresented: $isAsking) {
                 Button("Delete their face data", role: .destructive) { Task { await library.forget(person) } }
             } message: {
-                Text("This deletes what I've measured about this face, on all your devices. That can't be undone. With nothing left to recognise them by, I may ask again if they turn up in \(People.fewestPhotos) new photos.")
+                Text("This deletes what I've measured about this face, \(library.sharing.reachesOthers ? "here and on the devices that share with this one" : "on this device only, because it isn't sharing with your others"). That can't be undone. With nothing left to recognize them by, I may ask again if they turn up in \(People.fewestPhotos) new photos.")
             }
     }
 }

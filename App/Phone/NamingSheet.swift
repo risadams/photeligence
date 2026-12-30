@@ -48,7 +48,7 @@ struct NamingSheet: View {
 
     private func news(_ item: LibraryModel.Settled) -> some View {
         HStack(spacing: 14) {
-            Text(item.wentIn ? "\(item.proposal.shownTitle) is in Photos." : item.outcome == .forgotten ? "Their face data is deleted." : "Skipped.")
+            Text(item.wentIn ? "\(item.proposal.shownTitle) is in Photos." : item.isForgotten ? "Their face data is deleted." : "Skipped.")
                 .font(.small).foregroundStyle(Color.inkSoft).accessibilityIdentifier("outcome")
             UndoButton(item: item, isShort: true) { if let place = line.firstIndex(of: item.id) { index = place } }
         }

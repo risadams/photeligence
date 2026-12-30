@@ -12,6 +12,12 @@ public actor Mailbox {
         var settings: Date?
         /// The date of the newest version shared, by ID. Nil in files from before there were any.
         var wishes: [String: Date]?
+        /// The readings in each parcel this device sent, so they can be taken back. Nil in files from before that was possible.
+        var parcels: [String: Set<String>]?
+        /// Parcels to delete from iCloud.
+        var takenBack: Set<String>?
+        /// The app's part of iCloud has been there. If it isn't any more, someone deleted it.
+        var isMade: Bool?
     }
 
     /// Photos deleted before they reached this device never turn up. Stop looking after this long.
@@ -45,18 +51,49 @@ public actor Mailbox {
     public func post(_ parcel: Parcel, readings: [String]) throws {
         try write(parcel, in: outbox)
         ledger.readings.formUnion(readings)
+        if !readings.isEmpty { ledger.parcels = (ledger.parcels ?? [:]).merging([parcel.id: Set(readings)]) { $1 } }
         for decision in parcel.decisions { ledger.decisions[decision.proposal] = decision.date }
         if let settings = parcel.settings { ledger.settings = settings.date }
         note(parcel.wishes ?? [])
         try saveLedger()
     }
 
-    func waitingToSend() -> [String] { files(in: outbox).map { $0.deletingPathExtension().lastPathComponent } }
+    func waitingToSend() -> [String] {
+        files(in: outbox).map { $0.deletingPathExtension().lastPathComponent }.filter { ledger.takenBack?.contains($0) != true }
+    }
     func fileToSend(_ id: String) -> URL? {
         let file = outbox.appending(path: id + ".json")
-        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+        return FileManager.default.fileExists(atPath: file.path) && ledger.takenBack?.contains(id) != true ? file : nil
     }
     func sent(_ id: String) { try? FileManager.default.removeItem(at: outbox.appending(path: id + ".json")) }
+
+    // MARK: Taking back
+
+    /// Photos that are gone shouldn't leave what was read from them in iCloud. A parcel never changes, so each one that
+    /// mentions them is deleted, and whatever else was in it counts as unsent and goes out again.
+    /// Each device does this for the parcels it sent. If they all did, the rest would go out once per device.
+    public func takeBack(_ gone: Set<String>) throws {
+        let parcels = (ledger.parcels ?? [:]).filter { !$0.value.isDisjoint(with: gone) }
+        guard !parcels.isEmpty || !ledger.readings.isDisjoint(with: gone) else { return }
+        for (parcel, readings) in parcels {
+            ledger.parcels?[parcel] = nil
+            ledger.readings.subtract(readings)
+        }
+        ledger.takenBack = (ledger.takenBack ?? []).union(parcels.keys)
+        // A photo that's put back is read again, and that has to reach the others.
+        ledger.readings.subtract(gone)
+        try saveLedger()
+        parcels.keys.forEach(sent)
+    }
+
+    func waitingToDelete() -> [String] { Array(ledger.takenBack ?? []) }
+
+    /// It's gone from iCloud, or never got there.
+    func deleted(_ id: String) {
+        sent(id)
+        guard ledger.takenBack?.remove(id) != nil else { return }
+        try? saveLedger()
+    }
 
     // MARK: Receiving
 
@@ -66,6 +103,12 @@ public actor Mailbox {
         guard let id = UUID(uuidString: id)?.uuidString else { return }
         try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
         try Data(contentsOf: file).write(to: inbox.appending(path: id + ".json"), options: .atomic)
+    }
+
+    /// The device that sent it took it back. Part of it may still be waiting here for photos that will never come.
+    func drop(_ id: String) {
+        guard let id = UUID(uuidString: id)?.uuidString else { return }
+        try? FileManager.default.removeItem(at: inbox.appending(path: id + ".json"))
     }
 
     public struct Delivery: Sendable {
@@ -101,7 +144,9 @@ public actor Mailbox {
         if let settings = delivery.opened.settings { ledger.settings = max(settings.date, ledger.settings ?? .distantPast) }
         note(delivery.opened.wishes)
         try saveLedger()
-        for parcel in delivery.parcels {
+        // One that was taken back while it was being opened is gone already.
+        let waiting = Set(files(in: inbox).map { $0.deletingPathExtension().lastPathComponent })
+        for parcel in delivery.parcels where waiting.contains(parcel.id) {
             if let rest = parcel.open(local: delivery.local).leftover, rest.date.timeIntervalSinceNow > -Self.patience {
                 if rest != parcel { try write(rest, in: inbox) }
             } else {
@@ -114,6 +159,13 @@ public actor Mailbox {
 
     private func note(_ wishes: [Wish]) {
         for wish in wishes { ledger.wishes = (ledger.wishes ?? [:]).merging([wish.id: wish.date]) { max($0, $1) } }
+    }
+
+    var isMade: Bool { ledger.isMade == true }
+    func noteMade() {
+        guard !isMade else { return }
+        ledger.isMade = true
+        try? saveLedger()
     }
 
     func syncState() -> Data? { try? Data(contentsOf: stateFile) }

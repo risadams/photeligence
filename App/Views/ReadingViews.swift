@@ -93,6 +93,11 @@ struct ReadingView: View {
                     .font(.small).foregroundStyle(Color.inkMute)
             }
             Text("Reading carries on while the app is open, and picks up where it stopped.").font(.small).foregroundStyle(Color.inkMute)
+            Rule()
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Your data").font(.heading).accessibilityAddTraits(.isHeader)
+                DeleteEverything()
+            }
         }
     }
 }
@@ -107,6 +112,52 @@ struct SharingSettings: View {
             Text("What's been read, the albums you've described, the rules you've built and what you've decided go through your own iCloud, so your devices split the work and don't suggest the same album twice. The photos themselves aren't sent.")
                 .font(.small).foregroundStyle(Color.inkMute)
             Text(sharing.statusText).font(.small).foregroundStyle(Color.inkSoft).accessibilityIdentifier("sharing status")
+        }
+    }
+}
+
+/// Deletes all the app has written down. Asks first, in an alert, because this can sit at the very end of a page.
+struct DeleteEverything: View {
+    @Environment(LibraryModel.self) private var library
+    @State private var isAsking = false
+    @State private var isWorking = false
+    @State private var isDone = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let news { Text(news).fixedSize(horizontal: false, vertical: true).foregroundStyle(Color.inkSoft).accessibilityIdentifier("everything news") }
+            if !isDone {
+                Text("Removes what I've read from your photos, your answers, the names, descriptions and rules you've given me, and any face data. Your photos and the albums in Photos aren't touched.")
+                    .font(.small).foregroundStyle(Color.inkMute)
+                Button("Delete everything") { isAsking = true }.buttonStyle(.quiet).disabled(isWorking).accessibilityIdentifier("delete everything")
+            }
+        }
+        .alert("Delete everything?", isPresented: $isAsking) {
+            Button("Keep it", role: .cancel) {}
+            Button("Delete", role: .destructive) {
+                isWorking = true
+                Task {
+                    isDone = await library.deleteEverything()
+                    isWorking = false
+                }
+            }
+        } message: {
+            Text("This removes everything I've noted, here\(SharingModel.isSetUp ? " and in iCloud. Your other devices keep their own copy, so do it on each one" : " on this device").\n\nYour photos and albums stay, but I'll forget I made the albums and may suggest them again. This can't be undone.")
+        }
+        // Once it's reading again there's something to delete again.
+        .onChange(of: library.wantsReading) { _, on in if on { isDone = false } }
+    }
+
+    private var news: String? {
+        if isWorking { return "Deleting it from this device." }
+        let here = isDone ? "Everything's deleted from this device" : nil
+        let after = isDone ? " Reading, face matching\(SharingModel.isSetUp ? " and sharing" : "") are off until you turn them on again." : ""
+        switch library.sharing.cloudCopy {
+        case nil: return here.map { $0 + "." + after }
+        case .deleting: return (here.map { $0 + ". " } ?? "") + "Deleting the copy in iCloud."
+        case .deleted: return here.map { $0 + " and from iCloud." + after }
+        case .unreachable: return (here.map { $0 + ", but " } ?? "") + "I couldn't reach iCloud, so the copy there isn't deleted yet. I'll try again each time you open the app." + after
+        case .noAccount: return here.map { $0 + ". It isn't signed in to iCloud, so I couldn't look for a copy there. If you've shared from it before, sign in and delete everything again." + after }
         }
     }
 }

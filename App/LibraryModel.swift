@@ -17,7 +17,7 @@ final class LibraryModel {
         case added(count: Int)
         case dismissed
         /// A person whose face data was deleted. Can't be undone.
-        case forgotten
+        case forgotten(onOthers: Bool)
     }
 
     struct Settled: Identifiable {
@@ -35,6 +35,7 @@ final class LibraryModel {
             case .dismissed, .forgotten: false
             }
         }
+        var isForgotten: Bool { if case .forgotten = outcome { true } else { false } }
         /// Which people were linked to which decision before that.
         var links: [String: String?] = [:]
         var id: String { proposal.id }
@@ -79,6 +80,7 @@ final class LibraryModel {
     var downloads: Bool { didSet { defaults.set(!downloads, forKey: "skipDownloads"); restartReading() } }
 
     private let defaults = UserDefaults.standard
+    private let folder: URL
     private let log: ReadingLog
     private let store: DecisionStore
     private let wishStore: WishStore
@@ -102,10 +104,13 @@ final class LibraryModel {
     /// proposal that was just approved.
     private var scanRound = 0
     private var suggestRound = 0
+    /// Goes up when everything is deleted, so work already under way can't bring any of it back.
+    private var round = 0
     private var isOpening = false
     private var opensAgain = false
 
     init(folder: URL = .applicationSupportDirectory.appending(path: "Photeligence", directoryHint: .isDirectory)) {
+        self.folder = folder
         log = ReadingLog(folder: folder)
         store = DecisionStore(folder: folder)
         wishStore = WishStore(folder: folder)
@@ -137,6 +142,8 @@ final class LibraryModel {
     private func prepare() async {
         access = PhotoLibrary.access
         readiness = PhotoReader.readiness
+        // Needs no photos, and someone who's deleted everything may well have turned access off.
+        Task { await sharing.finishDeleting() }
         guard access == .full, readiness != .unsupportedDevice else { return }
         watchReadiness()
         if !decisionsLoaded {
@@ -203,7 +210,8 @@ final class LibraryModel {
     /// Lists the library and names each photo's place. Needs no model, so it's quick.
     private func scan() async {
         scanRound += 1
-        let (round, known) = (scanRound, book)
+        // A photo that arrives while this is looking, along with what another device read from it, isn't gone.
+        let (round, known, read) = (scanRound, book, Set(readings.keys))
         do {
             let (found, places) = try await Task.detached(priority: .userInitiated) {
                 let places = try known ?? PlaceBook()
@@ -224,10 +232,25 @@ final class LibraryModel {
             return
         }
         total = photos.count
-        await faces.keepOnly(Set(photos.map(\.id)))
+        await forgetWhatIsGone(read)
         countDone()
         await suggest()
         hasLooked = true
+    }
+
+    /// Photos deleted or hidden since shouldn't leave behind what was read from them.
+    private func forgetWhatIsGone(_ read: Set<String>) async {
+        // With access to only some photos, the others look as if they were deleted.
+        guard PhotoLibrary.access == .full, !photos.isEmpty else { return }
+        let here = Set(photos.map(\.id)), gone = read.subtracting(here)
+        await faces.keepOnly(here)
+        guard !gone.isEmpty else { return }
+        do {
+            // iCloud first. If anything goes wrong they're still in the log, so the next look finds them again.
+            try await sharing.takeBack(gone)
+            try await log.remove(gone)
+        } catch { return }
+        for id in gone { readings[id] = nil }
     }
 
     private func suggest(whileReading: Bool = false) async {
@@ -491,12 +514,46 @@ final class LibraryModel {
         return true
     }
 
+    /// Whether there's anything of that on this device.
+    var hasNotes: Bool { FileManager.default.fileExists(atPath: folder.path) }
+
+    /// Deletes everything the app has written down here, and starts on the copy in iCloud. Photos isn't touched.
+    /// Reading, face matching and sharing are off afterwards, or it would all be written down again.
+    /// True once it's gone from this device. `sharing.cloudCopy` says how it goes in iCloud.
+    func deleteEverything() async -> Bool {
+        await startTask?.value
+        round += 1
+        wantsReading = false
+        refreshTask?.cancel()
+        await sharing.forget()
+        defer { Task { await sharing.deleteCloudCopy() } }
+        do {
+            try await faces.startOver()
+            try await log.deleteEverything(round: round)
+            // Also gets a list that couldn't be read and was put aside.
+            if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
+        } catch {
+            problem = "Some of it couldn't be deleted, so try again. \(error.localizedDescription)"
+            return false
+        }
+        (readings, decisions, wishes) = ([:], [], [])
+        (settled, made, proposals) = ([], [], [])
+        (tried, triedFaces, skipped) = ([], [], 0)
+        decisionsLoaded = true
+        engine = nil
+        onlyWhileCharging = true
+        downloads = true
+        countDone()
+        await suggest()
+        return true
+    }
+
     func forget(_ proposal: Proposal) async {
         do { try await faces.forget(proposal.id) } catch {
             problem = "That face data couldn't be deleted. \(error.localizedDescription)"
             return
         }
-        settle(Settled(proposal: proposal, outcome: .forgotten, before: decisions, album: nil, ids: []))
+        settle(Settled(proposal: proposal, outcome: .forgotten(onOthers: sharing.reachesOthers), before: decisions, album: nil, ids: []))
         // The other devices recognise them by the photos, as they do with names.
         var decision = Decision(proposal: proposal.id, kind: .person, title: "", album: nil, offered: Set(proposal.sure), added: [])
         decision.isForgotten = true
@@ -566,10 +623,12 @@ final class LibraryModel {
         defer { isOpening = false }
         repeat {
             opensAgain = false
-            guard let delivery = await sharing.open() else { return }
+            let started = round
+            guard let delivery = await sharing.open(), round == started else { return }
             let new = delivery.opened.readings.filter { readings[$0.id] == nil }
             do {
-                try await log.add(new)
+                try await log.add(new, round: started)
+                guard round == started else { return }
                 for reading in new { readings[reading.id] = reading }
                 decisions = Decision.merge(delivery.opened.decisions, into: decisions)
                 try store.save(decisions)
@@ -582,6 +641,7 @@ final class LibraryModel {
                     engine = nil
                     restartReading()
                 }
+                guard round == started else { return }
                 try await sharing.finish(delivery)
             } catch {
                 problem = "Something arrived from another device, but I couldn't save it. \(error.localizedDescription)"
@@ -643,6 +703,7 @@ final class LibraryModel {
         var sinceLook = 0
         var lastLook = Date.distantPast
         var sinceShare = 0
+        let started = round
         let needs: @Sendable (String) async -> ReadingEngine.Needs = { [weak self] id in await self?.needs(id) ?? .init(reading: false, faces: false) }
         for await result in engine.read(toRead, facesIn: toCheck, download: downloads, needs: needs) {
             if result.failed.reading {
@@ -651,10 +712,12 @@ final class LibraryModel {
             }
             if result.failed.faces { triedFaces.insert(result.id) }
             let before = self.needs(result.id)
+            guard round == started else { return }
             do {
                 if let faces = result.faces { try await self.faces.add(faces) }
                 if let saved = result.saved {
-                    try await log.add(saved)
+                    try await log.add(saved, round: started)
+                    guard round == started else { return }
                     readings[saved.id] = saved
                     sinceShare += 1
                 }

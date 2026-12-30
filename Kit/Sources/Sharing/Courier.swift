@@ -11,8 +11,16 @@ public actor Courier: CKSyncEngineDelegate {
         case full
         /// Something that should pass, like being offline. iCloud tries again by itself.
         case waiting
-        /// Sharing stopped, because the account changed or its data was deleted in iCloud's settings.
+        /// Sharing stopped, because the account changed or its data was deleted, in iCloud's settings or by another device.
         case stopped
+    }
+
+    /// How deleting the copy in iCloud went.
+    public enum Deletion: Sendable, Equatable {
+        case done
+        case noAccount
+        /// Something that should pass, like being offline. Nothing tries again by itself.
+        case unreachable
     }
 
     public enum News: Sendable {
@@ -68,10 +76,36 @@ public actor Courier: CKSyncEngineDelegate {
         tell(.status(.off))
     }
 
-    /// Queues whatever is in the outbox. The outbox is the truth, so a send lost in a crash is picked up again.
+    /// Deletes everything the app keeps in iCloud, whether or not this device was sharing, and stops sharing.
+    /// The other devices find it gone and stop too, without putting it back. They keep what they have.
+    public func deleteEverything() async -> Deletion {
+        let running = engine
+        engine = nil
+        // Something still on its way up would otherwise arrive after the delete.
+        await running?.cancelOperations()
+        await mailbox.forget()
+        switch try? await container.accountStatus() {
+        case .available: break
+        case .noAccount, .restricted: return .noAccount
+        default: return .unreachable
+        }
+        do {
+            _ = try await container.privateCloudDatabase.deleteRecordZone(withID: Self.zone)
+            return .done
+        } catch let error as CKError where [.zoneNotFound, .userDeletedZone, .unknownItem].contains(error.code) {
+            return .done
+        } catch let error as CKError where error.code == .notAuthenticated {
+            return .noAccount
+        } catch {
+            return .unreachable
+        }
+    }
+
+    /// Queues whatever is in the outbox, and whatever was taken back. The mailbox is the truth, so a send lost in a crash is picked up again.
     public func sendWaiting() async {
         guard let engine else { return }
         let waiting = await mailbox.waitingToSend().map { CKSyncEngine.PendingRecordZoneChange.saveRecord(.init(recordName: $0, zoneID: Self.zone)) }
+            + mailbox.waitingToDelete().map { .deleteRecord(.init(recordName: $0, zoneID: Self.zone)) }
         let queued = Set(engine.state.pendingRecordZoneChanges)
         engine.state.add(pendingRecordZoneChanges: waiting.filter { !queued.contains($0) })
     }
@@ -103,15 +137,19 @@ public actor Courier: CKSyncEngineDelegate {
             }
 
         case .fetchedDatabaseChanges(let changes):
-            // The owner deleted the app's data in iCloud's settings. Uploading it all again would undo that.
+            // The owner deleted the app's data, in iCloud's settings or on another device. Uploading it all again would undo that.
             if changes.deletions.contains(where: { $0.zoneID == Self.zone }) { await halt() }
 
         case .fetchedRecordZoneChanges(let changes):
+            if !changes.modifications.isEmpty { await mailbox.noteMade() }
+            for deletion in changes.deletions where deletion.recordType == Self.recordType { await mailbox.drop(deletion.recordID.recordName) }
             var arrived = false
             for record in changes.modifications.map(\.record) where record.recordType == Self.recordType {
                 guard let file = (record["contents"] as? CKAsset)?.fileURL else { continue }
                 do {
                     try await mailbox.receive(file, id: record.recordID.recordName)
+                    // iCloud's own copy would lie around until the system wants the space, whatever's deleted here meanwhile.
+                    try? FileManager.default.removeItem(at: file)
                     arrived = true
                 } catch {
                     tell(.status(.waiting))
@@ -120,11 +158,17 @@ public actor Courier: CKSyncEngineDelegate {
             if arrived { tell(.arrived) }
 
         case .sentRecordZoneChanges(let sent):
-            if !sent.savedRecords.isEmpty { trouble = nil }
+            if !sent.savedRecords.isEmpty || !sent.deletedRecordIDs.isEmpty {
+                trouble = nil
+                await mailbox.noteMade()
+            }
             for record in sent.savedRecords { await mailbox.sent(record.recordID.recordName) }
-            for failure in sent.failedRecordSaves { await handle(failure.error, for: failure.record.recordID, syncEngine) }
+            for id in sent.deletedRecordIDs { await mailbox.deleted(id.recordName) }
+            for failure in sent.failedRecordSaves { await handle(failure.error, for: .saveRecord(failure.record.recordID), syncEngine) }
+            for (id, error) in sent.failedRecordDeletes { await handle(error, for: .deleteRecord(id), syncEngine) }
 
         case .sentDatabaseChanges(let sent):
+            if sent.savedZones.contains(where: { $0.zoneID == Self.zone }) { await mailbox.noteMade() }
             if let failure = sent.failedZoneSaves.first { report(failure.error) }
 
         case .willFetchChanges, .willSendChanges:
@@ -153,15 +197,21 @@ public actor Courier: CKSyncEngineDelegate {
         }
     }
 
-    private func handle(_ error: CKError, for id: CKRecord.ID, _ engine: CKSyncEngine) async {
-        switch error.code {
-        case .serverRecordChanged:
+    private func handle(_ error: CKError, for change: CKSyncEngine.PendingRecordZoneChange, _ syncEngine: CKSyncEngine) async {
+        // An earlier failure in the same batch may have stopped everything.
+        guard syncEngine === engine else { return }
+        switch (error.code, change) {
+        case (.serverRecordChanged, .saveRecord(let id)):
             // Already there, from a send whose answer got lost. Parcels never change, so that's fine.
             await mailbox.sent(id.recordName)
-        case .zoneNotFound:
-            engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zone))])
-            engine.state.add(pendingRecordZoneChanges: [.saveRecord(id)])
-        case .userDeletedZone:
+        case (.unknownItem, .deleteRecord(let id)):
+            await mailbox.deleted(id.recordName)
+        case (.zoneNotFound, _):
+            // It was there before, so another device deleted everything while this one was away. Making it again would undo that.
+            guard await !mailbox.isMade else { return await halt() }
+            syncEngine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zone))])
+            syncEngine.state.add(pendingRecordZoneChanges: [change])
+        case (.userDeletedZone, _):
             await halt()
         default:
             // The engine tries again by itself for network trouble. Anything else is sent again next launch.

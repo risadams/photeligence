@@ -87,7 +87,7 @@ struct FaceSettings: View {
         if faces.isOn {
             "Groups photos of the same person, so you name them once and get an album of them." + (isBrief ? "" : " Each device does its own matching.")
         } else if faces.hasData {
-            "Paused on all your devices, so no new faces get matched. Everything already matched stays, and matching picks up again when you turn this back on."
+            "Paused\(library.sharing.reachesOthers ? " on all your devices" : ""), so no new faces get matched. Everything already matched stays, and matching picks up again when you turn this back on."
         } else {
             "Finds the people who turn up most and asks you who they are. It works by measuring faces, so it's off until you turn it on. Photos doesn't share its own People names with other apps."
         }
@@ -99,31 +99,41 @@ struct FacePrivacy: View {
     var isBrief = false
     @Environment(LibraryModel.self) private var library
     @State private var isAsking = false
-    @State private var isDeleted = false
+    /// What was deleted, once it has been. Kept as it was said, because sharing can be turned on or off afterwards.
+    @State private var deleted: String?
 
     var body: some View {
         let faces = library.faces
         Group {
             VStack(alignment: .leading, spacing: 4) {
                 if !isBrief { Text("What's shared").font(.heading).accessibilityAddTraits(.isHeader) }
-                Text("Names, albums, your other answers and these two settings sync through your iCloud. Face data never leaves the device that made it, and it's kept out of backups.")
+                Text("While sharing is on, names, albums, your other answers and these two settings sync through your iCloud. Face data never leaves the device that made it, and it's kept out of backups.")
                     .font(isBrief ? .small : .text).foregroundStyle(isBrief ? Color.inkMute : .inkSoft)
             }
-            if faces.hasData || isDeleted {
+            if faces.hasData || deleted != nil {
                 VStack(alignment: .leading, spacing: 4) {
-                    if isAsking || isDeleted { Text("Delete face data").font(.heading).accessibilityAddTraits(.isHeader) }
+                    if isAsking || deleted != nil { Text("Delete face data").font(.heading).accessibilityAddTraits(.isHeader) }
                     if isAsking {
-                        Text("Delete it from all your devices? This also turns face matching off. Names and albums you approved stay.").foregroundStyle(Color.inkSoft).fixedSize(horizontal: false, vertical: true)
+                        Text(library.sharing.reachesOthers
+                            ? "Delete it from this device and the ones that share with it? This also turns face matching off. Names and albums you approved stay."
+                            : "Delete it from this device? This also turns face matching off. Names and albums you approved stay. This device isn't sharing with your others, so delete it on each of them too.")
+                            .foregroundStyle(Color.inkSoft).fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 20) {
                             Button("Keep it") { isAsking = false }.buttonStyle(.quiet)
                             Button("Delete") {
                                 isAsking = false
-                                Task { isDeleted = await library.deleteFaceData() }
+                                let onOthers = library.sharing.reachesOthers
+                                Task {
+                                    guard await library.deleteFaceData() else { return }
+                                    deleted = onOthers
+                                        ? "Face data deleted here. Your other devices delete theirs when they next connect."
+                                        : "Face data deleted from this device. Your other devices keep theirs until you delete it there, or until they share with this one again."
+                                }
                             }
                             .buttonStyle(.primary).accessibilityIdentifier("confirm delete")
                         }
-                    } else if isDeleted {
-                        Text("Face data deleted. Devices that are offline delete theirs when they reconnect.").foregroundStyle(Color.inkSoft).accessibilityIdentifier("deleted")
+                    } else if let deleted {
+                        Text(deleted).fixedSize(horizontal: false, vertical: true).foregroundStyle(Color.inkSoft).accessibilityIdentifier("deleted")
                     } else {
                         Button("Delete face data") { isAsking = true }.buttonStyle(.quiet).accessibilityIdentifier("delete faces")
                     }
@@ -131,7 +141,7 @@ struct FacePrivacy: View {
             }
         }
         // Once matching is on again, "deleted" is out of date.
-        .onChange(of: faces.isOn) { _, on in if on { isDeleted = false } }
+        .onChange(of: faces.isOn) { _, on in if on { deleted = nil } }
     }
 }
 

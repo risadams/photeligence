@@ -54,6 +54,13 @@ final class FaceModel {
         save(SharedSettings(matchFaces: false, facesDeleted: .now))
     }
 
+    /// As if faces had never been matched here. Unlike `deleteEverything`, the other devices aren't told to delete theirs.
+    /// Matching is off from now, so an older "on" from one of them doesn't start it again.
+    func startOver() async throws {
+        save(SharedSettings(matchFaces: false, facesDeleted: settings.facesDeleted))
+        try await wipe()
+    }
+
     /// Takes on choices made on another device. True if anything changed here.
     func apply(_ new: SharedSettings) async throws -> Bool {
         let before = settings

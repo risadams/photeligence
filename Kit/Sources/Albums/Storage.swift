@@ -22,6 +22,8 @@ public struct SavedReading: Codable, Sendable, Equatable {
 public actor ReadingLog {
     private let file: URL
     private var handle: FileHandle?
+    /// Goes up when everything is deleted. A reading that was finished before that but is saved after it is dropped.
+    private var round = 0
 
     public init(folder: URL) { file = folder.appending(path: "readings-v1.jsonl") }
 
@@ -34,10 +36,10 @@ public actor ReadingLog {
         }
     }
 
-    public func add(_ saved: SavedReading) throws { try add([saved]) }
+    public func add(_ saved: SavedReading, round: Int) throws { try add([saved], round: round) }
 
-    public func add(_ saved: [SavedReading]) throws {
-        guard !saved.isEmpty else { return }
+    public func add(_ saved: [SavedReading], round: Int) throws {
+        guard !saved.isEmpty, round >= self.round else { return }
         if handle == nil {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             if !FileManager.default.fileExists(atPath: file.path) { try Data().write(to: file) }
@@ -50,6 +52,30 @@ public actor ReadingLog {
         }
         let encoder = JSONEncoder()
         try handle?.write(contentsOf: saved.reduce(into: Data()) { $0 += try encoder.encode($1) + Data("\n".utf8) })
+    }
+
+    /// Writes the file afresh without these photos, so what was read from them is really gone.
+    /// Works from the file and not from a list in memory, so a reading saved a moment ago isn't lost.
+    public func remove(_ ids: Set<String>) throws {
+        struct Line: Decodable { var id: String }
+        guard FileManager.default.fileExists(atPath: file.path) else { return }
+        let decoder = JSONDecoder()
+        let lines = try Data(contentsOf: file).split(separator: UInt8(ascii: "\n"))
+        // A line cut short by a crash goes too. Nothing can say which photo it was about.
+        let kept = lines.filter { line in (try? decoder.decode(Line.self, from: line)).map { !ids.contains($0.id) } ?? false }
+        guard kept.count < lines.count else { return }
+        try kept.reduce(into: Data()) { $0 += $1 + Data("\n".utf8) }.write(to: file, options: .atomic)
+        // It's still open on the old file.
+        try? handle?.close()
+        handle = nil
+    }
+
+    public func deleteEverything(round: Int) throws {
+        self.round = max(round, self.round)
+        try? handle?.close()
+        handle = nil
+        guard FileManager.default.fileExists(atPath: file.path) else { return }
+        try FileManager.default.removeItem(at: file)
     }
 }
 
