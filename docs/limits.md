@@ -1,0 +1,30 @@
+# What it doesn't do *yet*
+
+So you find out here and not halfway through.
+
+## It *can't*
+
+| What | For now |
+| :--- | :--- |
+| Read videos | Photos only. Videos are never looked at |
+| Look at hidden photos | It leaves them alone, on purpose |
+| Work in the background | It reads while it's open, and stops when you leave |
+| Understand descriptions in other languages | English only |
+| Use the names from Photos | Photos doesn't share them |
+| Name your pets | “The dog” works. “Biscuit” doesn't, unless your dog has a very human face |
+| Find Hanukkah, Diwali, Eid or Lunar New Year by itself | It knows three holidays so far. Try [describing yours](describe.md) |
+| Run on older devices | It needs [Apple's built-in model](what-you-need.md) |
+
+## It gets things *wrong*
+
+It's guessing from pictures. It might put a picnic under camping, call a wedding a party, or miss a photo of Annie because she turned around. That's the reason for every “are you sure” in the app.
+
+The things it's worst at:
+
+- **Children and close relatives.** They look alike, and they won't hold still.
+- **Feelings.** Funny, beautiful, awkward. It can't tell, and it says so.
+- **Screenshots of photos.** It takes them for screenshots, because they are.
+
+## It *won't*
+
+Some things are missing because they should be. It won't add photos to an album without asking, edit or delete a photo, or send your library anywhere. That's not a to-do list. That's the idea.

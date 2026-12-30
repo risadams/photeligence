@@ -13,3 +13,8 @@ Config/Local.xcconfig
 *.cer
 *.mobileprovision
 .env*
+
+# The docs site: its packages, and what they build.
+docs-site/node_modules/
+docs-site/build/
+docs-site/.docusaurus/
