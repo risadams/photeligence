@@ -287,6 +287,9 @@ enum WishWords {
     /// The word itself, other words for it, and kinds of it. Nil when it isn't on the list.
     static func kinds(of word: String) -> [String]? { forms(word).lazy.compactMap { kinds[$0] }.first }
 
+    /// The first word of every line: "dog" for the one with puppies on it.
+    static let headings: Set<String> = Set(list.split(separator: "\n").map { $0.prefix { $0 != "," && $0 != ":" }.trimmingCharacters(in: .whitespaces) })
+
     /// Small words, and ones that say nothing about what's in the picture.
     static let empty: Set<String> = Set("""
         a an the this that these those my our your his her their its me us we i you he she they it who which what where when while

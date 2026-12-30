@@ -87,16 +87,18 @@ final class SharingModel {
         let decided = unsent.decisions.filter { $0.album == nil || cloud[$0.album!] != nil }
         let read = unsent.readings.filter { cloud[$0.id] != nil }
         do {
-            // A device with an older version of the app can't open what's about described albums, so that goes separately.
+            // A device with an older version of the app can't open what's about described albums or rules, so each goes separately.
             let described = decided.filter { $0.kind == .described }, others = decided.filter { $0.kind != .described }
             if !others.isEmpty || newSettings != nil {
                 var parcel = Parcel(device: device, readings: [], decisions: others, cloud: cloud)
                 parcel.settings = newSettings
                 try await mailbox.post(parcel, readings: [])
             }
-            if !described.isEmpty || !newWishes.isEmpty {
-                try await mailbox.post(Parcel(device: device, readings: [], decisions: described, wishes: newWishes, cloud: cloud), readings: [])
+            let words = newWishes.filter { $0.build == nil }, rules = newWishes.filter { $0.build != nil }
+            if !described.isEmpty || !words.isEmpty {
+                try await mailbox.post(Parcel(device: device, readings: [], decisions: described, wishes: words, cloud: cloud), readings: [])
             }
+            if !rules.isEmpty { try await mailbox.post(Parcel(device: device, readings: [], decisions: [], wishes: rules, cloud: cloud), readings: []) }
             for start in stride(from: 0, to: read.count, by: 100) {
                 let some = Array(read[start..<min(start + 100, read.count)])
                 try await mailbox.post(Parcel(device: device, readings: some, decisions: [], cloud: cloud), readings: some.map(\.id))

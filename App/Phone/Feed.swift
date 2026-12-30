@@ -63,7 +63,7 @@ struct Feed: View {
         Button { describe() } label: {
             HStack(spacing: 10) {
                 Image(systemName: "pencil.line").font(.system(size: 17)).foregroundStyle(Color.rose)
-                Text("Describe an album").foregroundStyle(Color.inkMute)
+                Text("Describe an album, or build a rule").foregroundStyle(Color.inkMute)
                 Spacer(minLength: 0)
             }
             .frame(minHeight: 44)

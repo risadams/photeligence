@@ -39,9 +39,12 @@ public struct Proposal: Identifiable, Sendable, Equatable {
     public var addsTo: Decision?
     /// Only for people. Their title is empty until the owner says who they are.
     public var face: Face?
+    /// Whether it comes from a rule the owner built, and not from a description.
+    public var isRule: Bool
 
     public init(
-        id: String, kind: Kind, title: String, reason: String, tags: [String], sure: [String], unsure: [Unsure], latest: Date, addsTo: Decision? = nil
+        id: String, kind: Kind, title: String, reason: String, tags: [String], sure: [String], unsure: [Unsure], latest: Date, addsTo: Decision? = nil,
+        isRule: Bool = false
     ) {
         self.id = id
         self.kind = kind
@@ -52,6 +55,7 @@ public struct Proposal: Identifiable, Sendable, Equatable {
         self.unsure = unsure
         self.latest = latest
         self.addsTo = addsTo
+        self.isRule = isRule
     }
 }
 
@@ -122,10 +126,11 @@ public enum Proposer {
     /// Everything worth suggesting now, given what the owner already decided.
     /// - Parameters:
     ///   - people: Made by the Faces module, when the owner has face matching on.
-    ///   - wishes: Albums the owner described, with the photos each named person is in.
+    ///   - wishes: Albums the owner described or built rules for, with the photos each named person is in, and the
+    ///     ones where faces have been looked for.
     public static func proposals(
-        for photos: [Photo], people: [Proposal] = [], wishes: [Wish] = [], named: [String: Set<String>] = [:], decisions: [Decision] = [],
-        calendar: Calendar = Self.calendar
+        for photos: [Photo], people: [Proposal] = [], wishes: [Wish] = [], named: [String: Set<String>] = [:], looked: Set<String>? = nil,
+        decisions: [Decision] = [], calendar: Calendar = Self.calendar
     ) -> [Proposal] {
         let sorted = photos.sorted { $0.date < $1.date }
         let homes = Homes(sorted, calendar: calendar)
@@ -134,7 +139,7 @@ public enum Proposer {
         let holidays = Holidays.find(in: sorted, calendar: calendar)
         let activities = Activities.find(in: sorted, trips: trips, calendar: calendar)
         // What the owner asked for comes first.
-        let described = WishFinder(people: named, calendar: calendar).proposals(for: wishes, in: sorted)
+        let described = WishFinder(people: named, looked: looked, calendar: calendar).proposals(for: wishes, in: sorted)
         return settle(described + (trips + holidays).sorted { $0.latest > $1.latest } + people + places + activities, decisions)
     }
 

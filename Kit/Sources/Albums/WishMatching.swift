@@ -68,15 +68,20 @@ public struct WishFinder: Sendable {
 
     private enum Check {
         /// Each of these has to be there.
-        case shows([Thing]), without([Thing]), person(Set<String>), place(String), time(Wish.Period)
+        case shows([Thing]), without([Thing]), person(Set<String>), place(String), withoutPerson(Set<String>), outside(String)
+        case time(Wish.Period, from: Date?, before: Date?)
     }
 
     private let people: [String: Set<String>]
+    private let looked: Set<String>?
     private let calendar: Calendar
 
-    /// - Parameter people: The photos each named person is in.
-    public init(people: [String: Set<String>] = [:], calendar: Calendar = Proposer.calendar) {
+    /// - Parameters:
+    ///   - people: The photos each named person is in.
+    ///   - looked: The photos where faces have been looked for, so it's known who isn't in them. Nil for all.
+    public init(people: [String: Set<String>] = [:], looked: Set<String>? = nil, calendar: Calendar = Proposer.calendar) {
         self.people = Dictionary(people.map { (Self.plain($0.key), $0.value) }) { $0.union($1) }
+        self.looked = looked
         self.calendar = calendar
     }
 
@@ -102,7 +107,9 @@ public struct WishFinder: Sendable {
         case .without(let name): .without(Self.things(name))
         case .person(let name): .person(people[Self.plain(name)] ?? [])
         case .place(let name): .place(Self.plain(name))
-        case .time(let period): .time(period)
+        case .withoutPerson(let name): .withoutPerson(people[Self.plain(name)] ?? [])
+        case .outside(let name): .outside(Self.plain(name))
+        case .time(let period): .time(period, from: period.exact(calendar).from, before: period.exact(calendar).before)
         }
     }
 
@@ -123,7 +130,13 @@ public struct WishFinder: Sendable {
         case .without(let things): return photo.reading != nil && !things.allSatisfy { $0.isIn(words) }
         case .person(let photos): return photos.contains(photo.id)
         case .place(let name): return photo.place.map { notes.names($0).contains(name) } ?? false
-        case .time(let period):
+        // It takes a look to know who isn't there. A photo from a spot with no name isn't from anywhere that has one.
+        case .withoutPerson(let photos): return !photos.contains(photo.id) && looked?.contains(photo.id) ?? true
+        case .outside(let name): return photo.spot != nil && !(photo.place.map { notes.names($0).contains(name) } ?? false)
+        case .time(let period, let from, let before):
+            if let from, photo.date < from { return false }
+            if let before, photo.date >= before { return false }
+            guard period.first != nil || period.last != nil || !period.months.isEmpty else { return true }
             let (year, month) = notes.month(of: photo.date, calendar)
             return period.holds(year: year, month: month)
         }
@@ -132,7 +145,7 @@ public struct WishFinder: Sendable {
     /// Everything a place answers to: its own name, its region and its country.
     static func names(of place: Place) -> Set<String> {
         let country = Locale(identifier: "en_US").localizedString(forRegionCode: place.country) ?? ""
-        return Set([place.name, place.isPark ? short(place.name) : "", place.region, country, place.isPark ? "" : "\(place.name) \(place.region)"].map(plain).filter { !$0.isEmpty })
+        return Set([place.name, place.isPark ? short(place.name) : "", place.region, country, place.isPark ? "" : "\(place.name) \(place.region)", "\(place.region) \(country)", "\(country) country"].map(plain).filter { !$0.isEmpty })
     }
 
     /// "Acadia" for Acadia National Park.
@@ -158,39 +171,45 @@ public struct WishFinder: Sendable {
         public var unsure: [Proposal.Unsure] = []
         /// How many photos fit each rule by itself, to show which one is in the way.
         public var counts: [Wish.Rule: Int] = [:]
+        /// How many would fit, but have no location saved, so they might be from somewhere that's left out.
+        public var unplaced = 0
         public var latest = Date.distantPast
 
         public init() {}
     }
 
-    /// `photos` must be sorted by date.
-    public func find(_ rules: [Wish.Rule], isEither: Bool = false, in photos: [Photo]) -> Found {
+    /// Finds what fits all of the rules, except where one is enough: with `isEither` that's one of the people or things,
+    /// and a rule that was built says it for each. `photos` must be sorted by date.
+    public func find(_ rules: [Wish.Rule], isEither: Bool = false, build: Wish.Build? = nil, in photos: [Photo]) -> Found {
         var found = Found()
         guard !rules.isEmpty else { return found }
         let checks = rules.map(check), papers = Self.wantsPapers(rules)
         let seen = rules.indices.filter { if case .shows = rules[$0] { true } else { false } }
         let places = rules.indices.filter { if case .place = rules[$0] { true } else { false } }
         let times = rules.indices.filter { if case .time = rules[$0] { true } else { false } }
-        // One of these is enough if the owner says so.
-        let subjects = rules.indices.filter { switch rules[$0] { case .shows, .person: true; case .without, .place, .time: false } }
+        let named = rules.indices.filter { if case .person = rules[$0] { true } else { false } }
+        // Nowhere is in both Maine and Vermont, so with two places or two times, one of them is enough.
+        var groups = [places, times]
+        if let build { groups += (build.anyPerson ? [named] : []) + (build.anyThing ? [seen] : []) } else if isEither { groups.append(named + seen) }
         let someone = Set(seen.filter { rules[$0].label.split(separator: " ").contains { WishWords.isSomeone(String($0)) } })
         var nearly: [(photo: Photo, missing: Int)] = []
         var vague: [(photo: Photo, missing: Int)] = []
         var days = Set<Date>(), notes = Notes()
-        let needsWords = rules.contains { switch $0 { case .shows, .without: true; case .person, .place, .time: false } }
+        let needsWords = rules.contains(where: \.needsReading)
         for photo in photos where papers || photo.looksLikeAPhoto {
             // Who, where and when are known before a photo has been read. What's in it isn't.
             if photo.reading == nil, !seen.isEmpty { continue }
             let words = needsWords ? Self.words(photo, &notes) : Words()
             var fits = checks.map { passes($0, photo, words, &notes) }
             for (rule, isFit) in zip(rules, fits) where isFit { found.counts[rule, default: 0] += 1 }
-            // Nowhere is in both Maine and Vermont, so with two places or two times, one of them is enough.
-            for either in [places, times] + (isEither ? [subjects] : []) where either.contains(where: { fits[$0] }) { for index in either { fits[index] = true } }
+            for either in groups where either.contains(where: { fits[$0] }) { for index in either { fits[index] = true } }
             let misses = fits.indices.filter { !fits[$0] }
             if misses.isEmpty {
                 found.sure.append(photo.id)
                 found.latest = photo.date
                 days.insert(calendar.startOfDay(for: photo.date))
+            } else if photo.spot == nil, misses.allSatisfy({ if case .outside = rules[$0] { true } else { false } }) {
+                found.unplaced += 1
             } else if misses.count == 1, seen.contains(where: { fits[$0] }) {
                 if !someone.contains(misses[0]) {
                     nearly.append((photo, misses[0]))
@@ -212,23 +231,28 @@ public struct WishFinder: Sendable {
             case .shows(let name): .init(id: photo.id, reason: "Same day, but I can't see “\(name)” in it.")
             case .person(let name): .init(id: photo.id, reason: "Same day, but I can't find \(name) in it.")
             case .place where photo.spot == nil: .init(id: photo.id, reason: "Same day, but it has no location saved.")
-            case .place, .time, .without: nil
+            case .place, .time, .without, .withoutPerson, .outside: nil
             }
         }.suffix(12) + vague.suffix(12).map { .init(id: $0.photo.id, reason: "Someone's in it, but I can't tell who. You asked for \(rules[$0.missing].label).") }
         return found
     }
 
     /// True for a photo that hasn't been read, when who, where and when already fit. Worth reading before the others.
-    /// False for a description that's only about what's in the picture, since that could be any photo.
-    public func couldFit(_ rules: [Wish.Rule], _ photo: Photo) -> Bool {
-        let known = rules.filter { if case .shows = $0 { false } else if case .without = $0 { false } else { true } }
-        guard !known.isEmpty, known.count < rules.count else { return false }
+    /// False when it's only about what's in the picture, since that could be any photo.
+    public func couldFit(_ rules: [Wish.Rule], build: Wish.Build? = nil, _ photo: Photo) -> Bool {
+        let known = rules.filter { !$0.needsReading && !$0.leavesOut }
+        guard !known.isEmpty, rules.contains(where: \.needsReading) else { return false }
         var notes = Notes()
-        // Places and times count the same way as in `find`: one of each is enough.
+        for rule in rules {
+            if case .withoutPerson(let name) = rule, people[Self.plain(name)]?.contains(photo.id) == true { return false }
+            if case .outside = rule, photo.spot != nil, !passes(check(rule), photo, Words(), &notes) { return false }
+        }
+        // Counted the same way as in `find`: one place and one time are enough.
         let kinds = Dictionary(grouping: known) { rule in
             switch rule {
             case .place: "place"
             case .time: "time"
+            case .person where build?.anyPerson == true: "person"
             default: rule.label
             }
         }
@@ -238,11 +262,91 @@ public struct WishFinder: Sendable {
     /// A proposal for each description that something fits, in the order they were asked for, newest first.
     public func proposals(for wishes: [Wish], in photos: [Photo]) -> [Proposal] {
         wishes.sorted { $0.date > $1.date }.compactMap { wish in
-            let found = find(wish.rules, isEither: wish.isEither, in: photos)
+            let found = find(wish.rules, isEither: wish.isEither, build: wish.build, in: photos)
             guard !found.sure.isEmpty else { return nil }
             return Proposal(
-                id: wish.id, kind: .described, title: wish.title, reason: "You asked for “\(wish.words)”." + (found.isVague ? " I can tell someone's in these, but not who." : ""), tags: wish.rules.map(\.label),
-                sure: found.sure, unsure: found.unsure, latest: found.latest)
+                id: wish.id, kind: .described, title: wish.title, reason: (wish.build == nil ? "You asked for “\(wish.words)”." : RuleDraft(wish).summary) + (found.isVague ? " I can tell someone's in these, but not who." : ""), tags: wish.rules.map(\.label),
+                sure: found.sure, unsure: found.unsure, latest: found.latest, isRule: wish.build != nil)
+        }
+    }
+
+    // MARK: What there is to choose from
+
+    /// Something the library has photos of, and how many.
+    public struct Choice: Sendable, Hashable, Identifiable {
+        /// What goes in the rule.
+        public var name: String
+        public var detail = ""
+        public var count: Int
+        public var id: String { name }
+    }
+
+    /// Countries, regions, parks and towns, the ones with the most photos first.
+    public static func places(in photos: [Photo]) -> [Choice] {
+        let english = Locale(identifier: "en_US")
+        let counts = Dictionary(photos.compactMap(\.place).map { ($0, 1) }, uniquingKeysWith: +)
+        var countries: [String: Int] = [:], regions: [Place: Int] = [:], choices: [Choice] = []
+        for (place, count) in counts {
+            let country = english.localizedString(forRegionCode: place.country) ?? ""
+            if !country.isEmpty { countries[country, default: 0] += count }
+            if !place.region.isEmpty { regions[Place(name: place.region, region: "", country: country), default: 0] += count }
+            choices.append(Choice(
+                name: place.isPark || place.region.isEmpty ? place.name : "\(place.name), \(place.region)", detail: place.isPark ? "Park" : country, count: count))
+        }
+        // Georgia is a state and a country, so there each says which one it is.
+        let shared = Dictionary(grouping: regions.keys, by: { plain($0.name) }).filter { $0.value.count > 1 }.keys
+        for (region, count) in regions where plain(region.name) != plain(region.country) {
+            let isShared = shared.contains(plain(region.name)) || countries[region.name] != nil
+            choices.append(Choice(name: isShared ? "\(region.name), \(region.country)" : region.name, detail: region.country, count: count))
+        }
+        let abroad = Set(regions.keys.filter { plain($0.name) != plain($0.country) }.map { plain($0.name) })
+        choices += countries.map { Choice(name: abroad.contains(plain($0.key)) ? "\($0.key) (country)" : $0.key, detail: "Country", count: $0.value) }
+        // Two copies of a name would switch on and off together.
+        return Dictionary(grouping: choices, by: { plain($0.name) }).values.compactMap { $0.max { $0.count < $1.count } }.sorted { ($0.count, $1.name) > ($1.count, $0.name) }
+    }
+
+    /// Years with photos, the latest first.
+    public func years(in photos: [Photo]) -> [Choice] {
+        var notes = Notes(), counts: [Int: Int] = [:]
+        for photo in photos where photo.looksLikeAPhoto { counts[notes.month(of: photo.date, calendar).year, default: 0] += 1 }
+        return counts.sorted { $0.key > $1.key }.map { Choice(name: String($0.key), count: $0.value) }
+    }
+
+    /// The things on the word list that turn up most in what's been read, each with as many photos as a rule would find.
+    public func things(in photos: [Photo], most: Int = 40) -> [Choice] {
+        let list = Self.listed
+        var notes = Notes(), counts = Array(repeating: 0, count: list.names.count)
+        for photo in photos where photo.looksLikeAPhoto && photo.reading != nil {
+            let words = Self.words(photo, &notes)
+            // Only what has a word in the caption is worth a closer look.
+            var maybe = Set<Int>()
+            for word in words.each { for form in word { if let some = list.clues[form] { maybe.formUnion(some) } } }
+            for index in maybe where list.things[index].allSatisfy({ $0.isIn(words) }) { counts[index] += 1 }
+        }
+        return counts.indices.filter { counts[$0] > 0 }.map { Choice(name: list.names[$0], count: counts[$0]) }
+            .sorted { ($0.count, $1.name) > ($1.count, $0.name) }.prefix(most).map { $0 }
+    }
+
+    /// The things to pick from, and which words in a caption hint at each.
+    private static let listed: (names: [String], things: [[Thing]], clues: [String: [Int]]) = {
+        // Family and friends are looked for as people, so they'd be the same photos under other names. Receipts and the like
+        // are only looked at when they're asked for.
+        let names = WishWords.headings.subtracting(["family", "friend"]).filter { !wantsPapers([.shows($0)]) }.sorted()
+        let things = names.map { Self.things($0) }
+        var clues: [String: [Int]] = [:]
+        for (index, all) in things.enumerated() {
+            for form in all.first.map({ $0.single.union($0.phrases.flatMap { $0[0] }) }) ?? [] { clues[form, default: []].append(index) }
+        }
+        return (names, things, clues)
+    }()
+}
+
+extension Wish.Rule {
+    /// Whether it's about what's in the picture. Who, where and when are known without reading it.
+    public var needsReading: Bool {
+        switch self {
+        case .shows, .without: true
+        case .person, .place, .time, .withoutPerson, .outside: false
         }
     }
 }

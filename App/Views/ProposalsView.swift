@@ -41,7 +41,7 @@ extension Proposal.Kind {
 
 extension Proposal {
     var tone: Color { kind.tone }
-    var kindName: String { addsTo != nil ? "more for an album" : kind == .described ? "you asked for this" : kind.rawValue }
+    var kindName: String { addsTo != nil ? "more for an album" : isRule ? "your rule" : kind == .described ? "you asked for this" : kind.rawValue }
     var shownTitle: String { title.isEmpty ? "Who's this?" : title }
 }
 
@@ -75,7 +75,7 @@ struct NothingYet: View {
         } else {
             Text(library.isReading
                 ? "No trips or places to suggest yet. Holidays and activities turn up as I read."
-                : "Nothing to suggest right now. New trips, places, holidays and activities will show up here. You can also describe an album yourself.")
+                : "Nothing to suggest right now. New trips, places, holidays and activities will show up here. You can also describe an album yourself, or build a rule for one.")
                 .foregroundStyle(Color.inkMute)
         }
     }
@@ -91,8 +91,8 @@ struct ProposalRow: View {
                 if let face = proposal.face {
                     FaceImage(face: face).frame(width: 80, height: 80).frame(width: 104)
                 } else if proposal.sure.isEmpty {
-                    // Described, and given up on before anything turned up.
-                    Image(systemName: "pencil.line").font(.system(size: 20)).foregroundStyle(Color.inkMute).frame(width: 104, height: 80).background(Color.paperDeep, in: .rect(cornerRadius: 8))
+                    // Asked for, and given up on before anything turned up.
+                    Image(systemName: proposal.isRule ? "slider.horizontal.below.rectangle" : "pencil.line").font(.system(size: 20)).foregroundStyle(Color.inkMute).frame(width: 104, height: 80).background(Color.paperDeep, in: .rect(cornerRadius: 8))
                 } else {
                     AssetImage(id: proposal.sure.spread(3).first ?? "", points: 116).frame(width: 104, height: 80).clipShape(.rect(cornerRadius: 8))
                 }

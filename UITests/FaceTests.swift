@@ -136,6 +136,23 @@ final class FaceTests: XCTestCase {
         wait(for: [found], timeout: 20)
         XCTAssertGreaterThanOrEqual(Int(app.buttons["save"].label.filter(\.isNumber)) ?? 0, 10, app.buttons["save"].label)
         snap("8 described")
+
+        // And in a rule, which starts from what was described.
+        app.buttons["build a rule"].tap()
+        XCTAssertTrue(app.buttons["Take off June"].waitForExistence(timeout: 10))
+        app.reach(app.buttons["add leave out"], above: app.buttons["save"])
+        app.buttons["add leave out"].tap()
+        app.buttons["Someone"].tap()
+        // June can't be both in it and left out.
+        app.choose("June")
+        XCTAssertTrue(app.buttons["save"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.element("notes").waitForExistence(timeout: 10))
+        snap("9 left out")
+        app.reach(app.buttons["add who"])
+        app.buttons["add who"].tap()
+        app.choose("June")
+        wait(for: [expectation(for: NSPredicate(format: "label BEGINSWITH 'See the '"), evaluatedWith: app.buttons["save"])], timeout: 20)
+        snap("10 rule")
     }
 
     func testForgettingPausingAndDeleting() {

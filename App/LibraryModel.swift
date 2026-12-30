@@ -57,7 +57,7 @@ final class LibraryModel {
     private(set) var settled: [Settled] = []
     /// Newest first.
     private(set) var made: [Made] = []
-    /// Albums the owner described, on any of their devices.
+    /// Albums the owner described or built rules for, on any of their devices.
     private(set) var wishes: [Wish] = []
     private(set) var hasLooked = false
     private(set) var isReading = false
@@ -149,7 +149,7 @@ final class LibraryModel {
             }
             do { wishes = try wishStore.load() } catch {
                 wishStore.setAside()
-                problem = "I couldn't read the albums you've described, so I've put that file aside and started a new list. Albums already in Photos aren't affected."
+                problem = "I couldn't read the albums you've described or the rules you've built, so I've put that file aside and started a new list. Albums already in Photos aren't affected."
             }
             readings = await log.load()
             await faces.load()
@@ -236,7 +236,7 @@ final class LibraryModel {
         await faces.regroup(decisions, waits: whileReading)
         do { try await faces.forgetWhoOthersForgot(decisions) } catch { problem = "Some face data couldn't be deleted. \(error.localizedDescription)" }
         guard round == suggestRound else { return }
-        let (photos, readings, decisions, groups, wishes, named) = (photos, readings, decisions, faces.groups, wishes, photosByName)
+        let (photos, readings, decisions, groups, wishes, named, looked) = (photos, readings, decisions, faces.groups, wishes, photosByName, faces.looked)
         let (found, made) = await Task.detached(priority: .userInitiated) {
             let photos = photos.map { photo in
                 var photo = photo
@@ -267,7 +267,7 @@ final class LibraryModel {
                 strangers += 1
                 return strangers <= 5
             }
-            return (Proposer.proposals(for: photos, people: people, wishes: wishes, named: named, decisions: standing), made.sorted { $0.date > $1.date })
+            return (Proposer.proposals(for: photos, people: people, wishes: wishes, named: named, looked: Self.looked(looked, readings), decisions: standing), made.sorted { $0.date > $1.date })
         }.value
         guard round == suggestRound else { return }
         proposals = found
@@ -389,26 +389,42 @@ final class LibraryModel {
 
     /// The library as it stands, for checking a description against.
     func desk() async -> WishDesk {
-        let (photos, readings, named, book) = (photos, readings, photosByName, book)
-        return await Task.detached(priority: .userInitiated) { WishDesk(photos: photos, readings: readings, named: named, regions: book?.regionNames ?? []) }.value
+        let (photos, readings, named, book, looked) = (photos, readings, photosByName, book, faces.looked)
+        return await Task.detached(priority: .userInitiated) {
+            WishDesk(photos: photos, readings: readings, named: named, looked: Self.looked(looked, readings), regions: book?.regionNames ?? [])
+        }.value
     }
 
-    /// Starts looking for what was described, or for something else if the words were changed.
+    /// Where it's known who's in the photo: faces were looked for, or the reading found nobody.
+    private nonisolated static func looked(_ faces: [String: PhotoFaces], _ readings: [String: SavedReading]) -> Set<String> {
+        Set(faces.keys).union(readings.lazy.filter { $0.value.faces == 0 }.map(\.key))
+    }
+
+    /// What an album in Photos was asked for with.
+    func wish(behind album: String) -> Wish? {
+        decisions.last { $0.album == album && !$0.isUndone }.flatMap { decision in wishes.first { $0.id == decision.proposal } }
+    }
+
+    /// The album this one led to, if it's been approved.
+    func album(from wish: Wish) -> String? { decisions.last { $0.proposal == wish.id && !$0.isUndone }?.album }
+
+    /// Starts looking for what was asked for, or for something else if it was changed.
     /// Returns the proposal's ID, if there's already one to show.
     func lookFor(_ wish: Wish) async -> String? {
         var wish = wish
         // Asking for the same thing twice shouldn't make two albums.
         if !wishes.contains(where: { $0.id == wish.id }),
-           let same = wishes.first(where: { $0.rules == wish.rules && $0.isEither == wish.isEither && !isAnswered($0) }) { wish.id = same.id }
+           let same = wishes.first(where: { $0.rules == wish.rules && $0.isEither == wish.isEither && $0.build == wish.build && !isAnswered($0) }) { wish.id = same.id }
         wish.date = .now
         wishes = Wish.merge([wish], into: wishes)
         do { try wishStore.save(wishes) } catch { problem = "I couldn't save what you asked for, so I'll have forgotten it next time. \(error.localizedDescription)" }
         // Shown right away. Going through the whole library for the others takes longer.
         let desk = await desk()
         proposals.removeAll { $0.id == wish.id }
-        if let found = desk.finder.proposals(for: [wish], in: desk.photos).first { proposals.insert(found, at: 0) }
-        let unread = Set(photos.lazy.map(\.id).filter { self.needs($0).reading }), rules = wish.rules
-        let isWorthReading = await Task.detached { desk.photos.contains { unread.contains($0.id) && desk.finder.couldFit(rules, $0) } }.value
+        // With an album already, only what's new counts, and that's worked out below.
+        if !isAnswered(wish), let found = desk.finder.proposals(for: [wish], in: desk.photos).first { proposals.insert(found, at: 0) }
+        let unread = Set(photos.lazy.map(\.id).filter { self.needs($0).reading }), (rules, build) = (wish.rules, wish.build)
+        let isWorthReading = await Task.detached { desk.photos.contains { unread.contains($0.id) && desk.finder.couldFit(rules, build: build, $0) } }.value
         await suggest()
         // Photos from the right place and time go to the front.
         if isWorthReading, isReading { restartReading() }
@@ -418,7 +434,7 @@ final class LibraryModel {
 
     /// Gives up on one that hasn't turned anything up. Can be undone, like any other answer.
     func stopLooking(for wish: Wish) async {
-        await dismiss(Proposal(id: wish.id, kind: .described, title: wish.title, reason: "", tags: [], sure: [], unsure: [], latest: wish.date))
+        await dismiss(Proposal(id: wish.id, kind: .described, title: wish.title, reason: "", tags: [], sure: [], unsure: [], latest: wish.date, isRule: wish.build != nil))
     }
 
     /// The photos each named person is in: the ones that went into their album, and where their face has been found since.
@@ -688,7 +704,7 @@ final class LibraryModel {
         let finder = WishFinder(people: photosByName), asked = wishes.filter { !isAnswered($0) }, photos = photos
         return await Task.detached {
             let calendar = Proposer.calendar
-            let wanted = asked.isEmpty ? [] : Set(photos.filter { photo in unread.contains(photo.id) && asked.contains { finder.couldFit($0.rules, photo) } }.map(\.id))
+            let wanted = asked.isEmpty ? [] : Set(photos.filter { photo in unread.contains(photo.id) && asked.contains { finder.couldFit($0.rules, build: $0.build, photo) } }.map(\.id))
             let newest = PhotoLibrary.allPhotos().reversed().filter { $0.creationDate != nil }
             let waiting = newest.filter { unread.contains($0.localIdentifier) }
             let first = waiting.filter { wanted.contains($0.localIdentifier) }

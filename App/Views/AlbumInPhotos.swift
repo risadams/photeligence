@@ -18,6 +18,7 @@ struct AlbumInPhotos: View {
                         HStack(alignment: .firstTextBaseline, spacing: 20) { heading(album) }
                         VStack(alignment: .leading, spacing: 4) { heading(album) }
                     }
+                    AskedFor(album: id)
                     if let more = library.proposals.first(where: { $0.addsTo?.album == id }) {
                         Button("\(more.sure.count.formatted()) new to look over") { open(more.id) }.buttonStyle(.quiet)
                     }

@@ -83,7 +83,9 @@ struct WideView: View {
                 #endif
             case .album(let id): AlbumInPhotos(id: id, open: open).id(id)
             case .new(let id):
-                NewAlbum(wish: library.wishes.first { $0.id == id }, done: show) {
+                let wish = library.wishes.first { $0.id == id }
+                NewAlbum(wish: wish, done: show) {
+                    if let album = wish.flatMap(library.album) { screen = .album(album); return }
                     screen = .proposals
                     if let id, library.proposals.contains(where: { $0.id == id }) { open(id) }
                 }
