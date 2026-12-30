@@ -10,6 +10,7 @@ struct PhoneTabs: View {
     enum Stop: Hashable {
         case proposal(String, from: Proposal.Kind?)
         case album(String)
+        case duplicates
     }
 
     private enum Sheet: Identifiable {
@@ -38,7 +39,7 @@ struct PhoneTabs: View {
         TabView(selection: $place) {
             Tab("Proposals", systemImage: "rectangle.on.rectangle.angled", value: Place.proposals) {
                 stack(.proposals, "Proposals") {
-                    Feed(zoom: zoom, open: { go(.proposal($0, from: $1)) }, name: name) { sheet = .settings }
+                    Feed(zoom: zoom, open: { go(.proposal($0, from: $1)) }, name: name, openDuplicates: { go(.duplicates) }) { sheet = .settings }
                 }
             }
             Tab("People", systemImage: "person.2", value: Place.people) {
@@ -85,6 +86,7 @@ struct PhoneTabs: View {
                     Group {
                         switch stop {
                         case .proposal(let id, let kind): PhoneProposal(id: id, kind: kind, zoom: place == .proposals ? zoom : nil)
+                        case .duplicates: DuplicatesView(margin: 20, smallest: 140)
                         case .album(let id): AlbumInPhotos(id: id, open: { go(.proposal($0, from: .person)) }, margin: 20, smallest: 110)
                         }
                     }

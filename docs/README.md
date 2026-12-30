@@ -25,6 +25,7 @@ How to use Photeligence, which looks through your photo library on your own iPho
 ## Living with it
 
 - [When new photos arrive](new-photos.md): they come back as a question, never quietly
+- [Duplicates](duplicates.md): the same photo saved twice, or four tries at one shot
 - [Change your mind](change-your-mind.md): what you can undo, and what you can't
 - [On all your devices](devices.md): they split the work and share the answers
 - [iPhone, iPad and Mac](layout.md): where everything is on each one, and the keys

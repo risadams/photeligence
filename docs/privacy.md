@@ -8,6 +8,7 @@ This is the privacy policy for Photeligence on iPhone, iPad and Mac. In effect f
 | :--- | :--- | :--- | :--- |
 | Your photos | Yes, in Photos | Not by this app | Never |
 | Notes about each photo | Yes | If sharing is on | Never |
+| Tiny versions, for finding duplicates | Yes | Never | Never |
 | Names, albums, descriptions, rules | Yes | If sharing is on | Never |
 | Face data | If you turn it on | Never | Never |
 | Your contacts | Read if you allow it, not saved | Never | Never |
@@ -16,15 +17,17 @@ Sharing between your devices is on from the start, and you can turn it off. “W
 
 ## What the app *looks at*
 
-**Your photos.** With your permission, the app looks through your photo library, apart from videos and hidden photos. It uses each photo's picture, date and location, and whether it's a screenshot. If a photo is only in iCloud, the app asks Photos to download it. You can turn that off.
+**Your photos.** With your permission, the app looks through your photo library, apart from videos and hidden photos. It uses each photo's picture, size, date and location, and whether it's a screenshot. If a photo is only in iCloud, the app asks Photos to download it. You can turn that off.
 
 **Notes about each photo.** The app reads each photo with Apple's built-in model and smaller ones that come with the app. They all run on your device. For each photo it writes down one sentence saying what's in the picture, what kind of picture it is, what people are doing, the kind of place, the occasion, up to four things it can see, and how many faces there are. It counts faces even when face matching is off, but a count doesn't say whose they are. If the picture is a screenshot or a document, the sentence can mention what's on it.
 
+**Duplicates.** To find photos you have more than once, the app makes a tiny version of each one, 16 dots by 16, and compares them on your device. For the ones that match, it also checks whether each is a favorite, edited or a Live Photo, and which albums it's in, so it can suggest which to keep. The tiny versions aren't shared. Otherwise they're treated like the notes: they're deleted when the notes are, and backups of your device can include them.
+
 **Places.** Place names come from a list inside the app, so your photos' locations aren't sent to a map service. The app doesn't ask where your device is.
 
-**Your answers.** The app remembers the albums you approved or turned down and which photos were in them, the names you've given people, the albums you've described, the rules you've built, and your settings.
+**Your answers.** The app remembers the albums you approved or turned down and which photos were in them, the duplicates you've kept or set aside, the names you've given people, the albums you've described, the rules you've built, and your settings.
 
-**What it's for.** All of this is used to suggest albums and make the ones you approve, and for nothing else. It isn't used for advertising or marketing, or to train models. The app adds albums to Photos only when you approve them, and it never edits or deletes a photo.
+**What it's for.** All of this is used to suggest albums, find duplicates and make the albums you approve, and for nothing else. It isn't used for advertising or marketing, or to train models. The app adds albums to Photos only when you approve them, and it never edits or deletes a photo.
 
 ## Face matching is *your choice*
 

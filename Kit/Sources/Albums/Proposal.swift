@@ -3,7 +3,11 @@ import Foundation
 
 /// An album the app suggests. Nothing reaches Photos until the owner approves it.
 public struct Proposal: Identifiable, Sendable, Equatable {
-    public enum Kind: String, Codable, Sendable { case trip, place, holiday, person, activity, described }
+    public enum Kind: String, Codable, Sendable {
+        case trip, place, holiday, person, activity, described
+        /// Duplicates the owner has set aside, all in one album.
+        case extras
+    }
 
     public struct Unsure: Identifiable, Sendable, Equatable {
         public var id: String
@@ -96,11 +100,34 @@ public struct Decision: Codable, Sendable, Equatable {
         self.date = date
     }
 
+    /// What the owner has said about every duplicate is one decision, under this name.
+    public static let extras = "extras"
+
+    /// As it stands once its album has been deleted in Photos. That doesn't delete the photos, so any extras that are
+    /// still in the library are duplicates again.
+    public var withoutAlbum: Decision {
+        var decision = self
+        decision.album = nil
+        if kind == .extras { (decision.offered, decision.added) = (offered.subtracting(added), []) }
+        return decision
+    }
+
     /// Takes in decisions from other devices. For each proposal the newest one wins.
     public static func merge(_ incoming: [Decision], into own: [Decision]) -> [Decision] {
         incoming.reduce(into: own) { all, new in
             if let index = all.firstIndex(where: { $0.proposal == new.proposal }) {
-                if new.date >= all[index].date { all[index] = new }
+                let (newest, other) = new.date >= all[index].date ? (new, all[index]) : (all[index], new)
+                var winner = newest
+                // This one holds every answer about duplicates, so neither device's may be lost.
+                if winner.kind == .extras, !winner.isUndone, !other.isUndone {
+                    // Keeping some photos on a device that hadn't heard of the album of extras doesn't mean there isn't one.
+                    if winner.album == nil {
+                        winner.album = other.album
+                        winner.added = other.added.subtracting(winner.offered)
+                    }
+                    winner.offered.formUnion(other.offered)
+                }
+                all[index] = winner
             } else {
                 all.append(new)
             }

@@ -1,3 +1,4 @@
+import Albums
 import Foundation
 @preconcurrency import Photos
 import Synchronization
@@ -123,6 +124,17 @@ enum PhotoLibrary {
     }
 
     static func albumExists(_ album: String) -> Bool { collection(album) != nil }
+
+    /// What there is to know about photos when choosing between them. Slow, so never on the main thread.
+    static func facts(about ids: [String]) -> [String: Lookalikes.Facts] {
+        let result = photos(ids)
+        return result.objects(at: IndexSet(integersIn: 0..<result.count)).reduce(into: [:]) { all, asset in
+            let albums = PHAssetCollection.fetchAssetCollectionsContaining(asset, with: .album, options: nil)
+            all[asset.localIdentifier] = .init(
+                width: asset.pixelWidth, height: asset.pixelHeight, isFavorite: asset.isFavorite, isLive: asset.mediaSubtypes.contains(.photoLive),
+                isEdited: asset.hasAdjustments, albums: albums.objects(at: IndexSet(integersIn: 0..<albums.count)).compactMap(\.localizedTitle))
+        }
+    }
 
     private static func collection(_ id: String) -> PHAssetCollection? {
         PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [id], options: nil).firstObject

@@ -4,7 +4,7 @@ import SwiftUI
 /// The Mac and iPad: a sidebar, and a wall of proposals that makes use of the space.
 struct WideView: View {
     enum Screen: Hashable {
-        case proposals, kind(Proposal.Kind), people, reading, album(String)
+        case proposals, kind(Proposal.Kind), people, duplicates, reading, album(String)
         /// Describing an album. With an ID, it's changing the words of one described before.
         case new(String?)
     }
@@ -75,6 +75,7 @@ struct WideView: View {
             case .proposals: Wall(kind: nil, open: open) { screen = .people }
             case .kind(let kind): Wall(kind: kind, open: open) { screen = .people }.id(kind)
             case .people: PeopleWall(open: open) { screen = .album($0) }
+            case .duplicates: DuplicatesView()
             case .reading:
                 #if os(macOS)
                 ReadingView()
@@ -149,7 +150,7 @@ struct WideView: View {
         case .proposals: "All proposals"
         case .kind(let kind): kind.plural
         case .people: "People"
-        case .album, .reading, .new: "Back"
+        case .album, .reading, .new, .duplicates: "Back"
         }
     }
 
@@ -210,6 +211,7 @@ private struct Sidebar: View {
                         row(.kind(kind), kind.plural, count: library.proposals.count { $0.kind == kind }, tone: kind.tone)
                     }
                     row(.people, "People", count: library.proposals.count { $0.kind == .person }).keyboardShortcut("2")
+                    row(.duplicates, "Duplicates", count: library.lookalikes.count { !library.isKept($0) }).keyboardShortcut("4")
                     if !library.made.isEmpty {
                         Text("In Photos").font(.small).foregroundStyle(Color.inkMute).padding(EdgeInsets(top: 20, leading: 12, bottom: 4, trailing: 12))
                             .accessibilityAddTraits(.isHeader)
@@ -266,6 +268,7 @@ private struct Sidebar: View {
     private var here: WideView.Screen {
         switch openKind {
         case .person: .people
+        case .extras: .duplicates
         case let kind?: .kind(kind)
         case nil: screen
         }

@@ -32,6 +32,8 @@ Find what you're seeing. What to do about it comes right after.
 | “This proposal has changed” | It found more photos while you were looking. Go back and open it again |
 | “You've changed this album in Photos since” | It won't undo an album you've edited. Delete it in Photos if you want it gone |
 | The album isn't on my other device | That's iCloud Photos' job. Check that it's on for both, and give it a few minutes |
+| I deleted the Extras album and the duplicates came back | Deleting an album doesn't delete its photos. [Delete the photos instead](duplicates.md#getting-rid-of-the-extras) |
+| It thinks two different photos are the same | Tap **Keep both**. It won't ask about those two again |
 | I turned one down and want it back | Look for **Bring it back** under your suggestions. Once you've closed the app, [describe it](describe.md) instead |
 
 ## *People*

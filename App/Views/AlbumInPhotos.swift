@@ -19,6 +19,7 @@ struct AlbumInPhotos: View {
                         VStack(alignment: .leading, spacing: 4) { heading(album) }
                     }
                     AskedFor(album: id)
+                    if album.isExtras { Text("The duplicates you don't need. \(LibraryModel.Settled.howToDelete)").foregroundStyle(Color.inkSoft).frame(maxWidth: 560, alignment: .leading) }
                     if let more = library.proposals.first(where: { $0.addsTo?.album == id }) {
                         Button("\(more.sure.count.formatted()) new to look over") { open(more.id) }.buttonStyle(.quiet)
                     }

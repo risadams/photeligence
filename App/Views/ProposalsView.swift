@@ -24,6 +24,7 @@ extension Proposal.Kind {
         case .holiday: .plum
         case .person: .moss
         case .activity: .ochre
+        case .extras: .teal
         }
     }
 
@@ -35,6 +36,7 @@ extension Proposal.Kind {
         case .holiday: "Holidays"
         case .person: "People"
         case .activity: "Activities"
+        case .extras: "Duplicates"
         }
     }
 }

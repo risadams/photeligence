@@ -7,6 +7,7 @@ struct Feed: View {
     var zoom: Namespace.ID
     var open: (String, Proposal.Kind?) -> Void
     var name: (String) -> Void
+    var openDuplicates: () -> Void
     var settings: () -> Void
 
     @Environment(LibraryModel.self) private var library
@@ -23,6 +24,7 @@ struct Feed: View {
                     penLine
                     if !library.stillLooking.isEmpty { StillLooking().padding(.horizontal, 20) }
                     if !(library.strangers.isEmpty && library.justNamed.isEmpty) { faces }
+                    if let news = library.duplicatesNews { duplicates(news) }
                     if kinds.count > 1 { filter.padding(.bottom, -12) }
                     if albums.isEmpty, library.strangers.isEmpty { NothingYet().padding(.horizontal, 20) }
                 }
@@ -103,6 +105,25 @@ struct Feed: View {
             .scrollIndicators(.hidden)
             .contentMargins(.horizontal, 20, for: .scrollContent)
         }
+    }
+
+    private func duplicates(_ news: String) -> some View {
+        Button(action: openDuplicates) {
+            HStack(spacing: 14) {
+                AssetImage(id: library.lookalikes.first { !library.isKept($0) }?.photos.last ?? "", points: 64).frame(width: 64, height: 64).clipShape(.rect(cornerRadius: 8))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Duplicates").font(.heading)
+                    Text(news).font(.small).foregroundStyle(Color.inkMute).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.inkMute).accessibilityHidden(true)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("duplicates")
+        .padding(.horizontal, 20)
     }
 
     private var filter: some View {

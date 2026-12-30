@@ -40,6 +40,8 @@ extension LibraryModel {
 extension LibraryModel.Settled {
     var message: String {
         switch outcome {
+        case .created(let count) where proposal.kind == .extras: "\(count.formatted()) extra\(count == 1 ? " is" : "s are") in an album called \(proposal.title). \(Self.howToDelete)"
+        case .added(let count) where proposal.kind == .extras: "\(count.formatted()) more \(count == 1 ? "is" : "are") in the album called \(proposal.title). \(Self.howToDelete)"
         case .created(let count): "Album created with \(count) photo\(count == 1 ? "" : "s"). If you use iCloud Photos, it will reach your other devices too."
         case .added(let count): "Added \(count) photo\(count == 1 ? "" : "s") to the album."
         case .dismissed where proposal.kind == .person && proposal.addsTo == nil: "Skipped. Photos wasn't touched. I'll ask again if they turn up in more photos."

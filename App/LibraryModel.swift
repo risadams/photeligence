@@ -49,6 +49,8 @@ final class LibraryModel {
         var count: Int
         var cover: String?
         var date: Date
+        /// The album of duplicates that have been set aside.
+        var isExtras = false
     }
 
     private(set) var access = PhotoLibrary.access
@@ -60,6 +62,10 @@ final class LibraryModel {
     private(set) var made: [Made] = []
     /// Albums the owner described or built rules for, on any of their devices.
     private(set) var wishes: [Wish] = []
+    /// Duplicates that still need an answer, and ones kept since the app opened.
+    private(set) var lookalikes: [Lookalikes] = []
+    /// Kept since the app opened, by set, with the photos that hadn't been answered for before. Those can still be changed.
+    private(set) var kept: [String: Set<String>] = [:]
     private(set) var hasLooked = false
     private(set) var isReading = false
     private(set) var waitingForPower = false
@@ -73,9 +79,10 @@ final class LibraryModel {
     var isCovered = false
     let sharing: SharingModel
     let faces: FaceModel
+    let duplicates: DuplicateModel
 
     /// The owner's choice, kept between launches. Pausing counts as one.
-    var wantsReading: Bool { didSet { defaults.set(!wantsReading, forKey: "readingPaused"); updateReading() } }
+    var wantsReading: Bool { didSet { defaults.set(!wantsReading, forKey: "readingPaused"); updateReading(); updateDuplicates() } }
     var onlyWhileCharging: Bool { didSet { defaults.set(!onlyWhileCharging, forKey: "readOnBattery"); updateReading() } }
     var downloads: Bool { didSet { defaults.set(!downloads, forKey: "skipDownloads"); restartReading() } }
 
@@ -116,6 +123,7 @@ final class LibraryModel {
         wishStore = WishStore(folder: folder)
         sharing = SharingModel(folder: folder)
         faces = FaceModel(folder: folder)
+        duplicates = DuplicateModel(folder: folder)
         wantsReading = !defaults.bool(forKey: "readingPaused")
         onlyWhileCharging = !defaults.bool(forKey: "readOnBattery")
         downloads = !defaults.bool(forKey: "skipDownloads")
@@ -160,6 +168,7 @@ final class LibraryModel {
             }
             readings = await log.load()
             await faces.load()
+            await duplicates.load()
         }
         if watcher == nil {
             watcher = LibraryWatcher { [weak self] in Task { @MainActor in self?.libraryChanged() } }
@@ -173,9 +182,11 @@ final class LibraryModel {
         }
         tried = []
         triedFaces = []
+        duplicates.tryAgain()
         faces.checkContactAccess()
         await scan()
         updateReading()
+        updateDuplicates()
         Task { await exchange() }
     }
 
@@ -202,6 +213,7 @@ final class LibraryModel {
             // Photos and albums that parcels were waiting for may have just arrived.
             await takeDeliveries()
             updateReading()
+            updateDuplicates()
             // While reading, results go out a hundred at a time. Photos reports changes every few seconds.
             if !isReading { await share() }
         }
@@ -260,12 +272,8 @@ final class LibraryModel {
         do { try await faces.forgetWhoOthersForgot(decisions) } catch { problem = "Some face data couldn't be deleted. \(error.localizedDescription)" }
         guard round == suggestRound else { return }
         let (photos, readings, decisions, groups, wishes, named, looked) = (photos, readings, decisions, faces.groups, wishes, photosByName, faces.looked)
-        let (found, made) = await Task.detached(priority: .userInitiated) {
-            let photos = photos.map { photo in
-                var photo = photo
-                photo.reading = readings[photo.id]?.reading
-                return photo
-            }
+        let (sets, facts, kept) = (duplicates.found, duplicates.facts, kept)
+        let (found, made, lookalikes) = await Task.detached(priority: .userInitiated) {
             // Deleting an album in Photos is an answer too: don't keep offering to add to it.
             var made: [Made] = []
             let standing = decisions.map { decision in
@@ -274,15 +282,27 @@ final class LibraryModel {
                     if PhotoLibrary.albumExists(album) {
                         let contents = PhotoLibrary.contents(ofAlbum: album)
                         // The cover is one of the album's own photos, and the same one each time.
-                        if !decision.isUndone { made.append(Made(id: album, title: decision.title, count: contents.count, cover: contents.min(), date: decision.date)) }
+                        if !decision.isUndone {
+                            made.append(Made(id: album, title: decision.title, count: contents.count, cover: contents.min(), date: decision.date, isExtras: decision.kind == .extras))
+                        }
                         // Whoever put a photo there, it doesn't need offering again.
                         decision.offered.formUnion(contents)
                     } else {
-                        decision.album = nil
+                        decision = decision.withoutAlbum
                     }
                 }
                 return decision
             }
+            let extras = standing.last { $0.kind == .extras && !$0.isUndone }, setAside = Self.photosSetAside(by: extras)
+            // Something the owner called an extra has no business in a new album.
+            let photos = photos.filter { !setAside.contains($0.id) }.map { photo in
+                var photo = photo
+                photo.reading = readings[photo.id]?.reading
+                return photo
+            }
+            // What was kept a moment ago stays in view, so it can be changed back.
+            let answered = (extras?.offered ?? []).subtracting(kept.values.joined())
+            let lookalikes = Duplicates.open(sets, answered: answered, setAside: setAside, facts: facts)
             // A few new faces at a time. Being asked about everyone at once is a chore.
             var strangers = 0
             let people = People.proposals(for: groups, photos: photos, decisions: standing).filter { person in
@@ -290,11 +310,12 @@ final class LibraryModel {
                 strangers += 1
                 return strangers <= 5
             }
-            return (Proposer.proposals(for: photos, people: people, wishes: wishes, named: named, looked: Self.looked(looked, readings), decisions: standing), made.sorted { $0.date > $1.date })
+            return (Proposer.proposals(for: photos, people: people, wishes: wishes, named: named, looked: Self.looked(looked, readings), decisions: standing), made.sorted { $0.date > $1.date }, lookalikes)
         }.value
         guard round == suggestRound else { return }
         proposals = found
         if made != self.made { self.made = made }
+        if lookalikes != self.lookalikes { self.lookalikes = lookalikes }
         guessNames()
     }
 
@@ -395,8 +416,97 @@ final class LibraryModel {
             old = Decision(proposal: changed, kind: item.proposal.kind, title: item.proposal.title, album: nil, offered: [], added: [])
             old?.isUndone = true
         }
+        // Undoing the album doesn't undo what was kept.
+        if item.proposal.kind == .extras, !kept.isEmpty {
+            old?.isUndone = false
+            old?.offered.formUnion(kept.values.joined())
+        }
         if let old { record(old) }
         settled.removeAll { $0.id == item.id }
+        saveDecisions()
+        await suggest()
+    }
+
+    // MARK: Duplicates
+
+    /// Not while reading is paused: that's also how things are left after everything's been deleted.
+    private func updateDuplicates() {
+        guard access == .full, wantsReading, hasLooked else { return }
+        duplicates.update { [weak self] in
+            // Not just documents. The same meme comes with all sorts of captions.
+            Set(self?.readings.lazy.filter { $0.value.reading.map { $0.kind != .photo } ?? false }.map(\.key) ?? [])
+        } changed: { [weak self] in await self?.suggest() }
+    }
+
+    private var lastSaid: Decision? { decisions.last { $0.proposal == Decision.extras && !$0.isUndone } }
+
+    /// What's been said about duplicates so far, going by what's in Photos now.
+    private var extrasDecision: Decision? { lastSaid.map { said in said.album.map(PhotoLibrary.albumExists) == false ? said.withoutAlbum : said } }
+
+    /// The photos in the album of extras.
+    private nonisolated static func photosSetAside(by decision: Decision?) -> Set<String> {
+        guard let decision else { return [] }
+        // Without an album, it may be one from another device that hasn't reached this one yet.
+        return decision.album.map(PhotoLibrary.contents) ?? decision.added
+    }
+
+    /// Said to be keepers since the app opened, and nothing's been added to the set since.
+    func isKept(_ set: Lookalikes) -> Bool { kept[set.id] != nil && lastSaid.map { $0.offered.isSuperset(of: set.photos) } == true }
+
+    /// Puts the extras in an album of their own. The app never deletes a photo, so the owner does that in Photos.
+    /// - Parameter sets: The ones being answered, with the photos in each that aren't wanted.
+    func setAside(_ sets: [(set: Lookalikes, extras: Set<String>)]) async {
+        // Another device may have made the album a moment ago.
+        await sharing.checkQuickly()
+        await takeDeliveries()
+        let before = decisions, earlier = extrasDecision
+        // The one that was to stay may have gone since, or been set aside on another device.
+        let there = Set(PhotoLibrary.stillThere(sets.flatMap(\.set.photos))).subtracting(Self.photosSetAside(by: earlier))
+        let ids = sets.flatMap { answer in
+            var set = answer.set
+            set.photos.removeAll { !there.contains($0) }
+            return set.photos.filter(set.lettingGo(of: answer.extras, duplicates.facts).contains)
+        }
+        guard !ids.isEmpty else { return await suggest() }
+        let offered = Set(sets.flatMap(\.set.photos)).union(earlier?.offered ?? [])
+        var proposal = Proposal(id: Decision.extras, kind: .extras, title: earlier?.title ?? "Extras", reason: "", tags: [], sure: ids, unsure: [], latest: .now)
+        // If it was deleted once the last ones were dealt with, these get a new one.
+        if earlier?.album != nil { proposal.addsTo = earlier }
+        do {
+            if let earlier = proposal.addsTo, let album = earlier.album {
+                try await PhotoLibrary.add(ids, toAlbum: album)
+                var updated = earlier
+                updated.offered = offered
+                updated.added.formUnion(ids)
+                record(updated)
+                settle(Settled(proposal: proposal, outcome: .added(count: ids.count), before: before, album: album, ids: ids))
+            } else {
+                let album = try await PhotoLibrary.createAlbum(named: proposal.title, with: ids)
+                record(Decision(proposal: proposal.id, kind: .extras, title: proposal.title, album: album, offered: offered, added: Set(ids)))
+                settle(Settled(proposal: proposal, outcome: .created(count: ids.count), before: before, album: album, ids: ids))
+            }
+        } catch {
+            problem = error.localizedDescription
+            return
+        }
+        saveDecisions()
+        await suggest()
+    }
+
+    /// None of these are extras. Asked again only if another one turns up.
+    func keepAll(of set: Lookalikes) async {
+        var decision = extrasDecision ?? Decision(proposal: Decision.extras, kind: .extras, title: "Extras", album: nil, offered: [], added: [])
+        kept[set.id] = Set(set.photos).subtracting(decision.offered)
+        decision.offered.formUnion(set.photos)
+        record(decision)
+        saveDecisions()
+        await suggest()
+    }
+
+    func askAgain(about set: Lookalikes) async {
+        guard let photos = kept.removeValue(forKey: set.id), var decision = extrasDecision else { return }
+        decision.offered.subtract(photos)
+        record(decision)
         saveDecisions()
         await suggest()
     }
@@ -525,6 +635,7 @@ final class LibraryModel {
         round += 1
         wantsReading = false
         refreshTask?.cancel()
+        await duplicates.startOver()
         await sharing.forget()
         defer { Task { await sharing.deleteCloudCopy() } }
         do {
@@ -537,7 +648,7 @@ final class LibraryModel {
             return false
         }
         (readings, decisions, wishes) = ([:], [], [])
-        (settled, made, proposals) = ([], [], [])
+        (settled, made, proposals, lookalikes, kept) = ([], [], [], [], [:])
         (tried, triedFaces, skipped) = ([], [], 0)
         decisionsLoaded = true
         engine = nil

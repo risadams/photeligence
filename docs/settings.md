@@ -11,9 +11,9 @@ There aren't many. On iPhone, tap the sliders at the top right. On iPad, it's **
 | :--- | :--- | :--- |
 | Only while charging | On | Waits for the charger before reading photos. Not on a Mac |
 | Download what's only in iCloud | On | Asks Photos for photos that aren't on this device. Off, it reads only what's here |
-| Pause | | Stops reading until you tap **Resume** |
+| Pause | | Stops reading, and looking for [duplicates](duplicates.md), until you tap **Resume** |
 
-Trips and places don't need reading, so they work whatever you choose here.
+Trips and places don't need reading, so they work whatever you choose here. Duplicates don't need a charger or a download.
 
 ## *Faces*
 
