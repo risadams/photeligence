@@ -1,0 +1,12 @@
+* text=auto
+
+*.bin binary
+*.heic binary
+*.jpg binary
+*.mlmodel binary
+*.png binary
+*.ttf binary
+*.webp binary
+
+# Folded up in a pull request, since nobody reads it.
+docs-site/package-lock.json linguist-generated

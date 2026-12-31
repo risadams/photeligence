@@ -92,7 +92,7 @@ cd Kit
 swift test
 ```
 
-The ones in `UITests` need a simulator with particular photos in it. The note at the top of each file says which. For the website's tests, see [its README](docs-site/README.md#tests).
+GitHub runs those on every change to the code, and builds the app for iOS and the Mac. The ones in `UITests` need a simulator with particular photos in it. The note at the top of each file says which. For the website's tests, see [its README](docs-site/README.md#tests).
 
 ## The look
 
@@ -110,9 +110,15 @@ A suggestion lies on a pale wash, and your yes inks it in. The app does that, an
 
 Words are in Fraunces, counts in JetBrains Mono, and the handwriting is Caveat. It's all in [`App/Theme.swift`](App/Theme.swift).
 
+## Help out
+
+Fixes are welcome, in the code or the docs. [CONTRIBUTING.md](CONTRIBUTING.md) says how, and which things about the app are settled. For anything bigger than a small fix, open an issue first. Everyone here follows the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Say something
 
-Found a bug, or a photo it got hilariously wrong? [Open an issue](https://github.com/risadams/photeligence/issues), or write to [photeligence@risadams.com](mailto:photeligence@risadams.com) if you'd rather not do it in public. Screenshots of the app have your photos in them, so look before you post one.
+Found a bug, or a photo it got hilariously wrong? [Open an issue](https://github.com/risadams/photeligence/issues/new/choose), or write to [photeligence@risadams.com](mailto:photeligence@risadams.com) if you'd rather not do it in public. Screenshots of the app have your photos in them, so look before you post one.
+
+If it's about security or someone's privacy, please don't post it at all. [SECURITY.md](SECURITY.md) says where to send it.
 
 ## Thanks
 
@@ -120,4 +126,4 @@ Town names come from [GeoNames](https://www.geonames.org), park outlines from th
 
 ## License
 
-There isn't one yet. You're welcome to read the code, but nobody's been given permission to reuse it. The parts that came from other people keep [their own licenses](docs/thanks.md).
+Photeligence is under the [Apache License 2.0](LICENSE). Use it, change it and share it, as long as you keep the license and the [notices](NOTICE) with it. The name isn't part of the deal, so a version of your own needs one of its own. The parts that came from other people keep [their own licenses](docs/thanks.md).

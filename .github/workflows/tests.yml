@@ -1,0 +1,65 @@
+name: Tests
+
+# Tests Kit and PhotoProbe, and builds the app for iOS and the Mac without signing it.
+#
+# The tests in UITests aren't run, only built. They need a simulator with particular photos in it, and
+# some need Apple's built-in model.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "App/**"
+      - "Config/**"
+      - "Kit/**"
+      - "Photeligence.xcodeproj/**"
+      - "UITests/**"
+      - "tools/**"
+      - ".github/workflows/tests.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kit:
+    name: Kit
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift test --package-path Kit
+      - run: swift test --package-path tools/PhotoProbe
+
+  app:
+    name: App for ${{ matrix.name }}
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: iOS
+            action: build-for-testing
+            destination: generic/platform=iOS Simulator
+          - name: Mac
+            action: build
+            destination: generic/platform=macOS
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        env:
+          ACTION: ${{ matrix.action }}
+          DESTINATION: ${{ matrix.destination }}
+        run: |
+          xcodebuild "$ACTION" -project Photeligence.xcodeproj -scheme Photeligence \
+            -destination "$DESTINATION" -quiet ARCHS=arm64 CODE_SIGNING_ALLOWED=NO

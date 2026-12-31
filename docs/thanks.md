@@ -14,6 +14,8 @@ Reading photos and finding faces is done by Apple's own frameworks, on your devi
 
 The same list is in the app. On iPhone and iPad, it's **About and credits** at the bottom of Settings. On a Mac, choose **About Photeligence** in the app's menu.
 
+Photeligence itself is open source, under the [Apache License 2.0](https://github.com/risadams/photeligence/blob/main/LICENSE). The code is [on GitHub](https://github.com/risadams/photeligence).
+
 ## The *photos*
 
 Every photo on this site, and in the pictures of the app, is real and free for anyone to use. None of them came from a customer, and none was made by a computer.

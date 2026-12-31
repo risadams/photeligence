@@ -1,0 +1,24 @@
+Photeligence
+Copyright 2026 Ris Adams
+
+Licensed under the Apache License, Version 2.0. The full text is in LICENSE.
+
+These parts came from other people, and keep their own terms:
+
+- Names of towns (Kit/Sources/Albums/Resources/towns.bin), from GeoNames
+  (https://www.geonames.org), under the Creative Commons Attribution 4.0
+  license (https://creativecommons.org/licenses/by/4.0/). Changed:
+  neighborhoods and districts were left out, and the rest was packed into a
+  smaller file.
+- Outlines of US parks (Kit/Sources/Albums/Resources/parks.bin), from the
+  National Park Service (https://www.nps.gov). Public domain. Simplified.
+- SigLIP 2 (Kit/Sources/PhotoReading/Resources/siglip2.mlpackage), by Google,
+  under the Apache License, Version 2.0. Changed: only its image half is here,
+  converted to Core ML and compressed. License: Kit/Model/LICENSE-siglip2.txt
+- AuraFace v1 (Kit/Sources/Faces/Resources/auraface.mlpackage), by fal, under
+  the Apache License, Version 2.0. Changed: only its recognizer is here,
+  converted to Core ML and compressed. License: Kit/Model/LICENSE-auraface.txt
+- Fraunces, Caveat and JetBrains Mono (App/Fonts), by their designers, under
+  the SIL Open Font License 1.1. Each font's license is next to it.
+- The photos in the docs, the README and the pictures of the app. CC0 or
+  public domain. Each one is credited in docs/thanks.md.

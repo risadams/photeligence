@@ -1,0 +1,48 @@
+name: Something's broken
+description: It crashed, got stuck, or got a photo wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public, and screenshots of the app have your photos in them. Look before you post one.
+
+        If it's about security or someone's privacy, [send it privately](https://github.com/risadams/photeligence/blob/main/SECURITY.md) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you got.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen?
+      placeholder: |
+        1. Open a proposal
+        2. ...
+  - type: dropdown
+    id: device
+    attributes:
+      label: Where was it?
+      multiple: true
+      options:
+        - iPhone
+        - iPad
+        - Mac
+        - A simulator
+        - The docs website
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Which system, and which commit?
+      description: "`git rev-parse --short HEAD` prints the commit you built."
+      placeholder: iOS 27.3, d8bf48f
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Roughly how many photos you have, whether face matching or iCloud sharing is on, a crash report.

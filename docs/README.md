@@ -41,4 +41,5 @@ How to use Photeligence, which looks through your photo library on your own iPho
 
 ## If you work on Photeligence
 
+- [Contributing](../CONTRIBUTING.md): how to send in a fix
 - [The docs site](../docs-site/README.md): how these pages become a website

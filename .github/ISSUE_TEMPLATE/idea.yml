@@ -1,0 +1,25 @@
+name: An idea
+description: Something it should do, or do better
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have a look at [what it doesn't do yet](https://risadams.github.io/photeligence/limits) first. It might be on there.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: What you're after, more than how it should work.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it now?
