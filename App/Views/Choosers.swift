@@ -166,19 +166,26 @@ struct ThingChooser: View {
     var leavesOut: Bool
     @State private var search = ""
     /// What was made of the search, and how many photos that fits.
-    @State private var typed: (names: [String], count: Int)?
+    @State private var typed: (rules: [Wish.Rule], count: Int)?
 
     private var words: String { search.trimmingCharacters(in: .whitespaces) }
-    private func rule(_ name: String) -> Wish.Rule { leavesOut ? .without(name) : .shows(name) }
+    private var own: [WishFinder.Choice] { (desk?.tags ?? []).filter { words.isEmpty || $0.name.localizedStandardContains(words) } }
+    private func rule(_ rule: Wish.Rule) -> Wish.Rule { leavesOut ? .without(rule.name) : rule }
 
     var body: some View {
-        Chooser(title: leavesOut ? "Leave out what?" : "What's in the picture?", search: SearchLine(prompt: "Anything you'd see in it", text: $search) { if let typed { add(typed.names) } }) {
+        Chooser(title: leavesOut ? "Leave out what?" : "What's in the picture?", search: SearchLine(prompt: "Anything you'd see in it", text: $search) { if let typed { add(typed.rules) } }) {
             ChoiceList {
                 if let typed, !words.isEmpty {
-                    if typed.names.isEmpty {
+                    if typed.rules.isEmpty {
                         Aside(text: "I can't look for “\(words)”. Try something you'd see in the picture.")
-                    } else if !(things ?? []).contains(where: { typed.names == [$0.name] }) {
-                        ChoiceRow(name: "“\(typed.names.joined(separator: ", "))”", count: typed.count, isOn: typed.names.allSatisfy { draft.rules.contains(rule($0)) }) { toggle(typed.names) } picture: {}
+                    } else if !(things ?? []).contains(where: { typed.rules == [.shows($0.name)] }), !own.contains(where: { typed.rules == [.tagged($0.name)] }) {
+                        ChoiceRow(name: "“\(typed.rules.map(\.name).joined(separator: ", "))”", count: typed.count, isOn: typed.rules.allSatisfy { draft.rules.contains(rule($0)) }) { toggle(typed.rules) } picture: {}
+                    }
+                }
+                if !own.isEmpty {
+                    if words.isEmpty { Aside(text: "Your tags") }
+                    ForEach(own) { tag in
+                        ChoiceRow(name: tag.name, detail: words.isEmpty ? "" : "Your tag", count: tag.count, isOn: draft.rules.contains(rule(.tagged(tag.name)))) { draft.toggle(rule(.tagged(tag.name))) } picture: {}
                     }
                 }
                 if let things {
@@ -186,7 +193,7 @@ struct ThingChooser: View {
                     if things.isEmpty, words.isEmpty { Aside(text: "Nothing has been read yet, so I can't say what turns up most. You can still type something.") }
                     if !some.isEmpty, words.isEmpty { Aside(text: "What turns up most") }
                     ForEach(some) { thing in
-                        ChoiceRow(name: thing.name, count: thing.count, isOn: draft.rules.contains(rule(thing.name))) { draft.toggle(rule(thing.name)) } picture: {}
+                        ChoiceRow(name: thing.label, count: thing.count, isOn: draft.rules.contains(rule(.shows(thing.name)))) { draft.toggle(rule(.shows(thing.name))) } picture: {}
                     }
                 } else {
                     ProgressView().controlSize(.small).padding(12)
@@ -203,10 +210,10 @@ struct ThingChooser: View {
         }
     }
 
-    private func add(_ names: [String]) { for name in names where !draft.rules.contains(rule(name)) { draft.toggle(rule(name)) } }
+    private func add(_ rules: [Wish.Rule]) { for one in rules where !draft.rules.contains(rule(one)) { draft.toggle(rule(one)) } }
 
-    private func toggle(_ names: [String]) {
-        if names.allSatisfy({ draft.rules.contains(rule($0)) }) { for name in names { draft.toggle(rule(name)) } } else { add(names) }
+    private func toggle(_ rules: [Wish.Rule]) {
+        if rules.allSatisfy({ draft.rules.contains(rule($0)) }) { for one in rules { draft.toggle(rule(one)) } } else { add(rules) }
     }
 }
 

@@ -19,7 +19,7 @@ public struct RuleDraft: Sendable, Equatable {
     public var people: [Wish.Rule] { rules.filter { if case .person = $0 { true } else { false } } }
     public var places: [Wish.Rule] { rules.filter { if case .place = $0 { true } else { false } } }
     public var times: [Wish.Rule] { rules.filter { if case .time = $0 { true } else { false } } }
-    public var things: [Wish.Rule] { rules.filter { if case .shows = $0 { true } else { false } } }
+    public var things: [Wish.Rule] { rules.filter { switch $0 { case .shows, .tagged: true; default: false } } }
     public var leftOut: [Wish.Rule] { rules.filter(\.leavesOut) }
 
     /// Only leaving things out isn't an album. It's the whole library with holes in it.
@@ -28,7 +28,7 @@ public struct RuleDraft: Sendable, Equatable {
     /// Nobody can be both in it and left out, so adding one takes off the other.
     public mutating func toggle(_ rule: Wish.Rule) {
         if let index = rules.firstIndex(of: rule) { rules.remove(at: index); return }
-        rules.removeAll { $0 == rule.opposite }
+        rules.removeAll(where: rule.opposites.contains)
         rules.append(rule)
     }
 
@@ -150,15 +150,15 @@ extension Wish.Period {
 }
 
 private extension Wish.Rule {
-    var opposite: Wish.Rule? {
+    var opposites: [Wish.Rule] {
         switch self {
-        case .person(let name): .withoutPerson(name)
-        case .withoutPerson(let name): .person(name)
-        case .place(let name): .outside(name)
-        case .outside(let name): .place(name)
-        case .shows(let name): .without(name)
-        case .without(let name): .shows(name)
-        case .time: nil
+        case .person(let name): [.withoutPerson(name)]
+        case .withoutPerson(let name): [.person(name)]
+        case .place(let name): [.outside(name)]
+        case .outside(let name): [.place(name)]
+        case .shows(let name), .tagged(let name): [.without(name)]
+        case .without(let name): [.shows(name), .tagged(name)]
+        case .time: []
         }
     }
 }

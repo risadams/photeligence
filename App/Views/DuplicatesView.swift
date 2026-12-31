@@ -135,6 +135,7 @@ struct DuplicatesView: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .looksCloser(photo, among: set.photos)
         .accessibilityElement(children: .combine)
         .accessibilityLabel((library.taken[photo].map { "Photo from \($0.formatted(date: .long, time: .shortened))" } ?? "Photo") + (notes(photo, facts, in: set).map { ", \($0)" } ?? ""))
         .accessibilityValue(isExtra ? "Extra" : "Keeping")

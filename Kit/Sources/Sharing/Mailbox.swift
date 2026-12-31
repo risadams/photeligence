@@ -14,6 +14,9 @@ public actor Mailbox {
         var wishes: [String: Date]?
         /// The readings in each parcel this device sent, so they can be taken back. Nil in files from before that was possible.
         var parcels: [String: Set<String>]?
+        /// When each tag that was shared had last been changed, by photo. And the photos in each parcel of tags this device sent.
+        var tags: [String: [String: Date]]?
+        var tagParcels: [String: Set<String>]?
         /// Parcels to delete from iCloud.
         var takenBack: Set<String>?
         /// The app's part of iCloud has been there. If it isn't any more, someone deleted it.
@@ -45,13 +48,19 @@ public actor Mailbox {
 
     public func unsent(_ wishes: [Wish]) -> [Wish] { wishes.filter { (ledger.wishes?[$0.id] ?? .distantPast) < $0.date } }
 
+    public func unsent(_ tags: [String: TagChanges]) -> [TagChanges] {
+        tags.values.filter { photo in photo.dates.contains { (ledger.tags?[photo.id]?[$0.key] ?? .distantPast) < $0.value } }.sorted { $0.id < $1.id }
+    }
+
     public func isUnsent(_ settings: SharedSettings) -> Bool { settings.date > ledger.settings ?? .distantPast }
 
-    /// Queues a parcel. `readings` are the local IDs that went into it.
-    public func post(_ parcel: Parcel, readings: [String]) throws {
+    /// Queues a parcel. `readings` are the local IDs that went into it, and `tags` the changes by those IDs.
+    public func post(_ parcel: Parcel, readings: [String], tags: [TagChanges] = []) throws {
         try write(parcel, in: outbox)
         ledger.readings.formUnion(readings)
         if !readings.isEmpty { ledger.parcels = (ledger.parcels ?? [:]).merging([parcel.id: Set(readings)]) { $1 } }
+        if !tags.isEmpty { ledger.tagParcels = (ledger.tagParcels ?? [:]).merging([parcel.id: Set(tags.map(\.id))]) { $1 } }
+        note(tags)
         for decision in parcel.decisions { ledger.decisions[decision.proposal] = decision.date }
         if let settings = parcel.settings { ledger.settings = settings.date }
         note(parcel.wishes ?? [])
@@ -74,16 +83,23 @@ public actor Mailbox {
     /// Each device does this for the parcels it sent. If they all did, the rest would go out once per device.
     public func takeBack(_ gone: Set<String>) throws {
         let parcels = (ledger.parcels ?? [:]).filter { !$0.value.isDisjoint(with: gone) }
-        guard !parcels.isEmpty || !ledger.readings.isDisjoint(with: gone) else { return }
+        let tagged = (ledger.tagParcels ?? [:]).filter { !$0.value.isDisjoint(with: gone) }
+        let hasTags = gone.contains { ledger.tags?[$0] != nil }
+        guard !parcels.isEmpty || !tagged.isEmpty || hasTags || !ledger.readings.isDisjoint(with: gone) else { return }
         for (parcel, readings) in parcels {
             ledger.parcels?[parcel] = nil
             ledger.readings.subtract(readings)
         }
-        ledger.takenBack = (ledger.takenBack ?? []).union(parcels.keys)
+        for (parcel, photos) in tagged {
+            ledger.tagParcels?[parcel] = nil
+            for photo in photos { ledger.tags?[photo] = nil }
+        }
+        for photo in gone { ledger.tags?[photo] = nil }
+        ledger.takenBack = (ledger.takenBack ?? []).union(parcels.keys).union(tagged.keys)
         // A photo that's put back is read again, and that has to reach the others.
         ledger.readings.subtract(gone)
         try saveLedger()
-        parcels.keys.forEach(sent)
+        (Array(parcels.keys) + tagged.keys).forEach(sent)
     }
 
     func waitingToDelete() -> [String] { Array(ledger.takenBack ?? []) }
@@ -130,6 +146,7 @@ public actor Mailbox {
             delivery.opened.readings += opened.readings
             delivery.opened.decisions += opened.decisions
             delivery.opened.wishes += opened.wishes
+            delivery.opened.tags += opened.tags
             if let new = opened.settings { delivery.opened.settings = delivery.opened.settings?.merged(with: new) ?? new }
         }
         return delivery
@@ -143,6 +160,7 @@ public actor Mailbox {
         }
         if let settings = delivery.opened.settings { ledger.settings = max(settings.date, ledger.settings ?? .distantPast) }
         note(delivery.opened.wishes)
+        note(delivery.opened.tags)
         try saveLedger()
         // One that was taken back while it was being opened is gone already.
         let waiting = Set(files(in: inbox).map { $0.deletingPathExtension().lastPathComponent })
@@ -159,6 +177,10 @@ public actor Mailbox {
 
     private func note(_ wishes: [Wish]) {
         for wish in wishes { ledger.wishes = (ledger.wishes ?? [:]).merging([wish.id: wish.date]) { max($0, $1) } }
+    }
+
+    private func note(_ tags: [TagChanges]) {
+        for photo in tags { ledger.tags = (ledger.tags ?? [:]).merging([photo.id: photo.dates]) { $0.merging($1) { max($0, $1) } } }
     }
 
     var isMade: Bool { ledger.isMade == true }

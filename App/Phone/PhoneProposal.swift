@@ -177,12 +177,12 @@ struct PhoneChapters: View {
                     .padding(.horizontal, margin)
                     if isFull {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 118, maximum: 200), spacing: 3)], spacing: 3) {
-                            ForEach(chapter.photos, id: \.self) { PhotoTile(id: $0, points: 200, draft: $draft).aspectRatio(1, contentMode: .fit) }
+                            ForEach(chapter.photos, id: \.self) { PhotoTile(id: $0, points: 200, line: proposal.sure, draft: $draft).aspectRatio(1, contentMode: .fit) }
                         }
                     } else {
                         let some = chapter.photos.spread(4)
                         Collage(rows: 3, lead: 2.3, isFlipped: !index.isMultiple(of: 2), gap: 3) {
-                            ForEach(some, id: \.self) { PhotoTile(id: $0, points: $0 == some.first ? 320 : 150, draft: $draft) }
+                            ForEach(some, id: \.self) { PhotoTile(id: $0, points: $0 == some.first ? 320 : 150, line: proposal.sure, draft: $draft) }
                         }
                         .frame(height: 270)
                     }

@@ -25,6 +25,7 @@ How to use Photeligence, which looks through your photo library on your own iPho
 ## Living with it
 
 - [When new photos arrive](new-photos.md): they come back as a question, never quietly
+- [Tags and search](tags.md): see what it noted, fix it, add your own, and find that one photo
 - [Duplicates](duplicates.md): the same photo saved twice, or four tries at one shot
 - [Change your mind](change-your-mind.md): what you can undo, and what you can't
 - [On all your devices](devices.md): they split the work and share the answers
@@ -35,7 +36,7 @@ How to use Photeligence, which looks through your photo library on your own iPho
 - [Settings](settings.md): every switch, and what it does
 - [What it does with your photos](privacy.md): the privacy policy
 - [When something's wrong](trouble.md): what you see, and what to do about it
-- [What it doesn't do yet](limits.md): videos, pets' names, and things it gets wrong
+- [What it doesn't do yet](limits.md): videos, other languages, and things it gets wrong
 - [Thanks to](thanks.md): whose work it leans on
 
 ## If you work on Photeligence

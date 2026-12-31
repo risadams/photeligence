@@ -110,7 +110,7 @@ struct SharingSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Toggle("Share with my other devices", isOn: $sharing.isOn).frame(minHeight: 44).accessibilityIdentifier("sharing")
-            Text("What's been read, the albums you've described, the rules you've built and what you've decided go through your own iCloud, so your devices split the work and don't suggest the same album twice. The photos themselves aren't sent.")
+            Text("What's been read, the tags you've changed, the albums you've described, the rules you've built and what you've decided go through your own iCloud, so your devices split the work and don't suggest the same album twice. The photos themselves aren't sent.")
                 .font(.small).foregroundStyle(Color.inkMute)
             Text(sharing.statusText).font(.small).foregroundStyle(Color.inkSoft).accessibilityIdentifier("sharing status")
         }
@@ -128,7 +128,7 @@ struct DeleteEverything: View {
         VStack(alignment: .leading, spacing: 8) {
             if let news { Text(news).fixedSize(horizontal: false, vertical: true).foregroundStyle(Color.inkSoft).accessibilityIdentifier("everything news") }
             if !isDone {
-                Text("Removes what I've read from your photos, your answers, the names, descriptions and rules you've given me, and any face data. Your photos and the albums in Photos aren't touched.")
+                Text("Removes what I've read from your photos, your answers, the names, tags, descriptions and rules you've given me, and any face data. Your photos and the albums in Photos aren't touched.")
                     .font(.small).foregroundStyle(Color.inkMute)
                 Button("Delete everything") { isAsking = true }.buttonStyle(.quiet).disabled(isWorking).accessibilityIdentifier("delete everything")
             }
