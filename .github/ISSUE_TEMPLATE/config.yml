@@ -4,5 +4,5 @@ contact_links:
     url: https://risadams.github.io/photeligence/trouble
     about: What you might see, and what to do about it.
   - name: A security or privacy problem
-    url: https://github.com/risadams/photeligence/blob/main/SECURITY.md
-    about: Please send these privately. This page says how.
+    url: https://github.com/risadams/photeligence/security/advisories/new
+    about: Please send these privately, with this form.

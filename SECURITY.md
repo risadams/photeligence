@@ -4,7 +4,7 @@ Photeligence reads people's photos, so a leak matters here more than most bugs. 
 
 ## Tell us privately
 
-Write to [photeligence@risadams.com](mailto:photeligence@risadams.com) with "Security" in the subject. Please don't open an issue or a pull request about it, because those are public.
+Use [GitHub's private form](https://github.com/risadams/photeligence/security/advisories/new). If you don't have a GitHub account, write to [photeligence@risadams.com](mailto:photeligence@risadams.com) with "Security" in the subject. Please don't open an issue or a pull request about it, because those are public.
 
 Say what you found, how to make it happen, which device and system it was on, and which commit you built. Don't send real photos of people. If the problem only shows with a certain photo, describe it first.
 
@@ -14,7 +14,7 @@ Say what you found, how to make it happen, which device and system it was on, an
 2. We fix it, and tell you if that's going to take more than 90 days.
 3. Once the fix is out, we say publicly what was wrong. You're credited by whatever name you like, or not at all.
 
-One person looks after this, and there's no bounty. What happens to your email is in [the privacy policy](docs/privacy.md#what-can-reach-us).
+One person looks after this, and there's no bounty. If you write by email, what happens to it is in [the privacy policy](docs/privacy.md#what-can-reach-us).
 
 ## Which versions get fixes
 
