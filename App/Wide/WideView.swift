@@ -55,6 +55,10 @@ struct WideView: View {
                         .padding(.top, strip + 12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .overlay(alignment: .top) { photoSteps(looking) }
+                        .arrowKeys { by in
+                            guard let look = self.looking, let index = look.line.firstIndex(of: look.photo), look.line.indices.contains(index + by) else { return }
+                            self.looking?.photo = look.line[index + by]
+                        }
                         .background(Color.paper.ignoresSafeArea())
                 }
             }
@@ -175,9 +179,9 @@ struct WideView: View {
             .accessibilityIdentifier("leave photo")
             Spacer()
             if look.line.count > 1, let index = look.line.firstIndex(of: look.photo) {
-                step("chevron.left", "Previous photo", isOn: index > 0) { looking?.photo = look.line[index - 1] }.keyboardShortcut(isTagging ? nil : .init(.leftArrow, modifiers: []))
+                step("chevron.left", "Previous photo", isOn: index > 0) { looking?.photo = look.line[index - 1] }.arrowKey(.leftArrow, isOff: isTagging)
                 Text("\(index + 1) of \(look.line.count)").font(.count).foregroundStyle(Color.inkMute)
-                step("chevron.right", "Next photo", isOn: index < look.line.count - 1) { looking?.photo = look.line[index + 1] }.keyboardShortcut(isTagging ? nil : .init(.rightArrow, modifiers: []))
+                step("chevron.right", "Next photo", isOn: index < look.line.count - 1) { looking?.photo = look.line[index + 1] }.arrowKey(.rightArrow, isOff: isTagging)
             }
         }
         .buttonStyle(.plain)
@@ -382,3 +386,87 @@ private struct SidebarRow: ButtonStyle {
             .accessibilityAddTraits(isHere ? .isSelected : [])
     }
 }
+
+private extension View {
+    /// The Mac's way, on the button itself.
+    @ViewBuilder func arrowKey(_ key: KeyEquivalent, isOff: Bool) -> some View {
+        #if os(macOS)
+        keyboardShortcut(isOff ? nil : .init(key, modifiers: []))
+        #else
+        self
+        #endif
+    }
+
+    /// The iPad's. Its first arrow press only wakes up the system's own way of moving around by keyboard,
+    /// so a shortcut on a button never hears about that one.
+    @ViewBuilder func arrowKeys(step: @escaping (Int) -> Void) -> some View {
+        #if os(iOS)
+        background { ArrowKeys(step: step).accessibilityHidden(true) }
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(iOS)
+/// Has the keyboard whenever no text box does, to hear the left and right arrows before the system uses them.
+private struct ArrowKeys: UIViewRepresentable {
+    var step: (Int) -> Void
+
+    func makeUIView(context: Context) -> Listener { Listener() }
+    func updateUIView(_ view: Listener, context: Context) { view.step = step }
+
+    final class Listener: UIView {
+        var step: (Int) -> Void = { _ in }
+        private var turn: Task<Void, Never>?
+
+        override var canBecomeFirstResponder: Bool { true }
+        override var keyCommands: [UIKeyCommand]? {
+            [("Previous photo", #selector(back), UIKeyCommand.inputLeftArrow), ("Next photo", #selector(on), UIKeyCommand.inputRightArrow)].map { title, action, key in
+                let command = UIKeyCommand(title: title, action: action, input: key)
+                command.wantsPriorityOverSystemBehavior = true
+                return command
+            }
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            NotificationCenter.default.removeObserver(self)
+            guard window != nil else { turn?.cancel(); return }
+            NotificationCenter.default.addObserver(self, selector: #selector(typingEnded), name: UITextField.textDidEndEditingNotification, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(typingEnded), name: UITextView.textDidEndEditingNotification, object: nil)
+            listen(after: .zero)
+        }
+
+        override func resignFirstResponder() -> Bool {
+            defer { listen(after: .milliseconds(300)) }
+            return super.resignFirstResponder()
+        }
+
+        /// A box can let go and want it right back, as the one for tags does, so this waits its turn.
+        private func listen(after pause: Duration) {
+            turn?.cancel()
+            turn = Task { [weak self] in
+                try? await Task.sleep(for: pause)
+                guard !Task.isCancelled, let self, window != nil, !isFirstResponder, !(UIResponder.current is UITextInput) else { return }
+                becomeFirstResponder()
+            }
+        }
+
+        @objc private func typingEnded() { listen(after: .milliseconds(300)) }
+        @objc private func back() { step(-1) }
+        @objc private func on() { step(1) }
+    }
+}
+
+private extension UIResponder {
+    private static weak var found: UIResponder?
+    /// Whatever has the keyboard.
+    static var current: UIResponder? {
+        found = nil
+        UIApplication.shared.sendAction(#selector(answer), to: nil, from: nil, for: nil)
+        return found
+    }
+    @objc private func answer() { UIResponder.found = self }
+}
+#endif

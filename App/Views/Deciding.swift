@@ -63,16 +63,19 @@ extension LibraryModel.Settled {
 
 extension Draft {
     /// What tapping a photo does, or did.
-    var hint: String {
+    var hint: String { Self.hint(leftOut.count) }
+
+    /// What it says when that many are left out.
+    static func hint(_ count: Int) -> String {
         #if os(macOS)
         let tap = "Click", hold = "right-click"
         #else
         let tap = "Tap", hold = "hold"
         #endif
-        return switch leftOut.count {
+        return switch count {
         case 0: "\(tap) a photo to leave it out, or \(hold) it to see its tags."
         case 1: "1 photo left out. \(tap) it to put it back."
-        case let count: "\(count) photos left out. \(tap) one to put it back."
+        default: "\(count) photos left out. \(tap) one to put it back."
         }
     }
 }
@@ -86,7 +89,11 @@ struct Reason: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(proposal.reason)
-            Text(draft.hint)
+            // Always as tall as the longest thing it can say, for the same reason.
+            ZStack(alignment: .topLeading) {
+                ForEach([0, 1, max(2, proposal.sure.count)], id: \.self) { Text(Draft.hint($0)).hidden() }
+                Text(draft.hint)
+            }
         }
         .foregroundStyle(Color.inkSoft)
     }
