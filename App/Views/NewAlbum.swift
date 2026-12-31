@@ -61,6 +61,7 @@ struct NewAlbum: View {
     /// "June or dogs" can't be said in a rule, where who and what are separate.
     @State private var wasMixed = false
     @State private var cursor: TextSelection?
+    @State private var hasWritten = false
     @State private var isSaving = false
     @FocusState private var isWriting: Bool
 
@@ -197,6 +198,7 @@ struct NewAlbum: View {
             .font(.title).textFieldStyle(.plain).labelsHidden().focused($isWriting).padding(.vertical, 8)
             .overlay(alignment: .bottom) { Color.inkMute.frame(height: 1) }
             .submitLabel(.done).onSubmit(save)
+            .task(id: isWriting) { await placeCursor() }
             .accessibilityIdentifier("words")
     }
 
@@ -367,13 +369,18 @@ struct NewAlbum: View {
 
     // MARK: Working it out
 
+    /// The first time the box gets the keyboard, any words that are already there should be ready to add to.
+    /// Left alone, a Mac selects them all, so that one stray key replaces them, and an iPhone goes after the first letter.
+    private func placeCursor() async {
+        guard isWriting, !hasWritten else { return }
+        hasWritten = true
+        guard hasWords else { return }
+        try? await Task.sleep(for: .milliseconds(50))
+        cursor = TextSelection(insertionPoint: question.words.endIndex)
+    }
+
     private func open() async {
         isWriting = question.draft == nil
-        // A Mac selects everything when the cursor arrives, and then one stray key would replace it.
-        if wish != nil, isWriting {
-            try? await Task.sleep(for: .milliseconds(50))
-            cursor = TextSelection(insertionPoint: question.words.endIndex)
-        }
         let first = await library.desk()
         if let wish, wish.build == nil { question.removed = Set(first.answer(wish.words).rules).subtracting(wish.rules) }
         desk = first

@@ -136,6 +136,20 @@ final class TagTests: XCTestCase {
         }
     }
 
+    /// The words come along, with the cursor after them.
+    func testAddingToTheWordsOfASearch() {
+        app.start()
+        XCTAssertTrue(app.element("proposal").waitForExistence(timeout: 60))
+        openSearch()
+        search("January 2026")
+        expect(found, says: "16 photos")
+        app.buttons["make album"].tap()
+        XCTAssertTrue(app.element("words").waitForExistence(timeout: 20))
+        expect(app.buttons["save"], says: "See the 16 photos")
+        app.element("words").typeText(" without Rex")
+        XCTAssertEqual(app.element("words").value as? String, "January 2026 without Rex")
+    }
+
     /// Whatever was being decided about a proposal has to be there after a closer look.
     func testLookingCloserFromAProposal() {
         app.start()
@@ -163,6 +177,9 @@ final class TagTests: XCTestCase {
         app.reach(app.element("new tag"), in: app.isPad ? nil : app.scrollViews.containing(.any, identifier: "new tag").firstMatch)
         snap("3 sideways")
         XCUIDevice.shared.orientation = .portrait
+        // A tap while it's still turning lands somewhere else.
+        let isUpright = expectation(for: NSPredicate { _, _ in MainActor.assumeIsolated { self.app.windows.firstMatch.frame.height > self.app.windows.firstMatch.frame.width } }, evaluatedWith: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [isUpright], timeout: 10), .completed)
         leavePhoto()
         XCTAssertTrue(app.buttons["approve"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons["approve"].label, button, "What was left out was forgotten")
@@ -189,6 +206,12 @@ final class TagTests: XCTestCase {
         app.element("new tag").typeText("R")
         XCTAssertTrue(app.staticTexts["2 of 16"].exists, "The arrows belong to the field while it's being typed in")
         XCTAssertEqual(app.element("new tag").value as? String, "Rex")
+        // Return adds it and waits for another. A second one means that's all, and the arrows are back.
+        app.element("new tag").typeText("\n")
+        XCTAssertTrue(app.buttons["Rex"].waitForExistence(timeout: 10))
+        app.element("new tag").typeText("\n")
+        app.typeKey(.rightArrow, modifierFlags: [])
+        XCTAssertTrue(app.staticTexts["3 of 16"].waitForExistence(timeout: 10))
         // What's searched for is still there afterwards, and ⌘F goes back to it from anywhere.
         app.typeKey("[", modifierFlags: .command)
         XCTAssertTrue(app.element("new tag").waitForNonExistence(timeout: 10))

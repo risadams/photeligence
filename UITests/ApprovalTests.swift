@@ -26,7 +26,10 @@ final class ApprovalTests: XCTestCase {
         app.launch()
         let approve = openFirstProposal(app)
         let before = approve.label
-        let photo = app.buttons.matching(identifier: "photo").element(boundBy: 1), spot = photo.frame
+        let photo = app.buttons.matching(identifier: "photo").element(boundBy: 1)
+        // With larger text it starts further down, and a tap that has to scroll first would look like it moved.
+        app.reach(photo, above: app.isPad ? nil : approve)
+        let spot = photo.frame
         photo.tap()
         XCTAssertNotEqual(approve.label, before, "Leaving a photo out should change the count")
         XCTAssertEqual(photo.frame, spot, "Photos shouldn't move when one is left out")

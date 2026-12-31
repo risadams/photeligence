@@ -54,8 +54,11 @@ struct PhotoPage: View {
     var body: some View {
         GeometryReader { space in
             let size = space.size
+            // Whatever the keyboard covers still counts. An iPad's covers nearly everything for a moment as it changes shape,
+            // and switching sides then would throw away the box that's being typed in.
+            let height = size.height + space.safeAreaInsets.bottom
             // Side by side where there's room, which a phone on its side has too.
-            if size.width >= 780 || size.width > size.height * 1.4 {
+            if size.width >= 780 || size.width > height * 1.4 {
                 HStack(alignment: .top, spacing: 0) {
                     picture(CGSize(width: size.width * 0.64, height: size.height), corner: 10, anchor: .top).padding(EdgeInsets(top: 8, leading: margin, bottom: margin / 2, trailing: 0)).frame(width: size.width * 0.64)
                     ScrollView { words.padding(EdgeInsets(top: 4, leading: margin * 0.8, bottom: 40, trailing: margin)) }.scrollDismissesKeyboard(.interactively)
