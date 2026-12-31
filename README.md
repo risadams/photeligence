@@ -9,9 +9,9 @@ Photeligence looks through your photo library on your own iPhone, iPad or Mac an
 
 **[Read the docs](https://risadams.github.io/photeligence/)** · [Build it](#build-it) · [What it does with your photos](docs/privacy.md) · [What it doesn't do yet](docs/limits.md)
 
-| It suggests | You decide | Or you ask | And find that one photo |
+| It suggests | You decide | Or you ask | Then find it again |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/img/proposals.webp" width="220" alt="Proposals on an iPhone: three faces waiting for a name, and a trip to Acadia"> | <img src="docs/img/one-proposal.webp" width="220" alt="One proposal, a trip to Acadia, with a button that says Create album with 212 photos"> | <img src="docs/img/describe.webp" width="220" alt="A new album described as beach days with the dog, which 46 photos fit"> | <img src="docs/img/search.webp" width="220" alt="A search for dogs at the beach, with 46 photos"> |
+| <img src="docs/img/proposals.webp" width="180" alt="Proposals on an iPhone: three faces waiting for a name, and a trip to Acadia"> | <img src="docs/img/one-proposal.webp" width="180" alt="One proposal, a trip to Acadia, with a button that says Create album with 212 photos"> | <img src="docs/img/describe.webp" width="180" alt="A new album described as beach days with the dog, which 46 photos fit"> | <img src="docs/img/search.webp" width="180" alt="A search for dogs at the beach, with 46 photos"> |
 
 ## Why it works this way
 
@@ -52,7 +52,7 @@ The device needs iOS 27, iPadOS 27 or macOS 27, and [has to be able to run Apple
 
 ## What it can do
 
-| | |
+| Feature | What you get |
 | :--- | :--- |
 | [Ready-made albums](docs/ready-made.md) | Places you keep going back to, holidays, and things you do a lot |
 | [Trips](docs/trips.md) | A few days away, gathered up, named and dated |
