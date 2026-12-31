@@ -80,11 +80,11 @@ struct OpenAlbum: View {
             .frame(minHeight: 44)
             if isFull(chapter) {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 220), spacing: 6)], spacing: 6) {
-                    ForEach(chapter.photos, id: \.self) { PhotoTile(id: $0, points: 220, draft: $draft).aspectRatio(4 / 3, contentMode: .fit).clipShape(.rect(cornerRadius: 6)) }
+                    ForEach(chapter.photos, id: \.self) { PhotoTile(id: $0, points: 220, line: proposal.sure, draft: $draft).aspectRatio(4 / 3, contentMode: .fit).clipShape(.rect(cornerRadius: 6)) }
                 }
             } else {
                 Collage(rows: 3, lead: 2.4) {
-                    ForEach(chapter.photos.spread(4), id: \.self) { PhotoTile(id: $0, points: $0 == chapter.photos.spread(4).first ? 420 : 160, draft: $draft) }
+                    ForEach(chapter.photos.spread(4), id: \.self) { PhotoTile(id: $0, points: $0 == chapter.photos.spread(4).first ? 420 : 160, line: proposal.sure, draft: $draft) }
                 }
                 .frame(height: 310)
                 .clipShape(.rect(cornerRadius: 10))

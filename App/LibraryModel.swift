@@ -91,11 +91,23 @@ final class LibraryModel {
     private let log: ReadingLog
     private let store: DecisionStore
     private let wishStore: WishStore
+    private let tagStore: TagStore
     private var decisions: [Decision] = []
     private var decisionsLoaded = false
     private var readings: [String: SavedReading] = [:]
-    private var photos: [Photo] = [] { didSet { taken = Dictionary(photos.map { ($0.id, $0.date) }, uniquingKeysWith: { first, _ in first }) } }
+    /// What the owner changed about their photos' tags.
+    private var tagChanges: [String: TagChanges] = [:]
+    /// Goes up when a tag changes, here or on another device.
+    private(set) var tagRound = 0
+    private var tagTask: Task<Void, Never>?
+    private var photos: [Photo] = [] {
+        didSet {
+            taken = Dictionary(photos.map { ($0.id, $0.date) }, uniquingKeysWith: { first, _ in first })
+            places = Dictionary(photos.compactMap { photo in photo.place.map { (photo.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        }
+    }
     private(set) var taken: [String: Date] = [:]
+    private(set) var places: [String: Place] = [:]
     private var book: PlaceBook?
     private var engine: ReadingEngine?
     private var watcher: LibraryWatcher?
@@ -121,6 +133,7 @@ final class LibraryModel {
         log = ReadingLog(folder: folder)
         store = DecisionStore(folder: folder)
         wishStore = WishStore(folder: folder)
+        tagStore = TagStore(folder: folder)
         sharing = SharingModel(folder: folder)
         faces = FaceModel(folder: folder)
         duplicates = DuplicateModel(folder: folder)
@@ -165,6 +178,10 @@ final class LibraryModel {
             do { wishes = try wishStore.load() } catch {
                 wishStore.setAside()
                 problem = "I couldn't read the albums you've described or the rules you've built, so I've put that file aside and started a new list. Albums already in Photos aren't affected."
+            }
+            do { tagChanges = try tagStore.load() } catch {
+                tagStore.setAside()
+                problem = "I couldn't read the tags you've changed, so I've put that file aside and started a new one. Your photos aren't affected."
             }
             readings = await log.load()
             await faces.load()
@@ -223,7 +240,7 @@ final class LibraryModel {
     private func scan() async {
         scanRound += 1
         // A photo that arrives while this is looking, along with what another device read from it, isn't gone.
-        let (round, known, read) = (scanRound, book, Set(readings.keys))
+        let (round, known, read) = (scanRound, book, Set(readings.keys).union(tagChanges.keys))
         do {
             let (found, places) = try await Task.detached(priority: .userInitiated) {
                 let places = try known ?? PlaceBook()
@@ -263,6 +280,9 @@ final class LibraryModel {
             try await log.remove(gone)
         } catch { return }
         for id in gone { readings[id] = nil }
+        guard !gone.isDisjoint(with: tagChanges.keys) else { return }
+        for id in gone { tagChanges[id] = nil }
+        saveTags()
     }
 
     private func suggest(whileReading: Bool = false) async {
@@ -271,7 +291,7 @@ final class LibraryModel {
         await faces.regroup(decisions, waits: whileReading)
         do { try await faces.forgetWhoOthersForgot(decisions) } catch { problem = "Some face data couldn't be deleted. \(error.localizedDescription)" }
         guard round == suggestRound else { return }
-        let (photos, readings, decisions, groups, wishes, named, looked) = (photos, readings, decisions, faces.groups, wishes, photosByName, faces.looked)
+        let (photos, readings, tags, decisions, groups, wishes, named, looked) = (photos, readings, tagChanges, decisions, faces.groups, wishes, photosByName, faces.looked)
         let (sets, facts, kept) = (duplicates.found, duplicates.facts, kept)
         let (found, made, lookalikes) = await Task.detached(priority: .userInitiated) {
             // Deleting an album in Photos is an answer too: don't keep offering to add to it.
@@ -298,7 +318,7 @@ final class LibraryModel {
             let photos = photos.filter { !setAside.contains($0.id) }.map { photo in
                 var photo = photo
                 photo.reading = readings[photo.id]?.reading
-                return photo
+                return photo.with(tags[photo.id])
             }
             // What was kept a moment ago stays in view, so it can be changed back.
             let answered = (extras?.offered ?? []).subtracting(kept.values.joined())
@@ -434,7 +454,11 @@ final class LibraryModel {
         guard access == .full, wantsReading, hasLooked else { return }
         duplicates.update { [weak self] in
             // Not just documents. The same meme comes with all sorts of captions.
-            Set(self?.readings.lazy.filter { $0.value.reading.map { $0.kind != .photo } ?? false }.map(\.key) ?? [])
+            guard let self else { return [] }
+            return Set(readings.lazy.filter { [tagChanges] id, saved in
+                guard let kind = saved.reading?.kind, kind != .photo else { return false }
+                return tagChanges[id]?.removed.contains(kind.rawValue) != true
+            }.map(\.key))
         } changed: { [weak self] in await self?.suggest() }
     }
 
@@ -522,9 +546,9 @@ final class LibraryModel {
 
     /// The library as it stands, for checking a description against.
     func desk() async -> WishDesk {
-        let (photos, readings, named, book, looked) = (photos, readings, photosByName, book, faces.looked)
+        let (photos, readings, tags, named, book, looked) = (photos, readings, tagChanges, photosByName, book, faces.looked)
         return await Task.detached(priority: .userInitiated) {
-            WishDesk(photos: photos, readings: readings, named: named, looked: Self.looked(looked, readings), regions: book?.regionNames ?? [])
+            WishDesk(photos: photos, readings: readings, tags: tags, named: named, looked: Self.looked(looked, readings), regions: book?.regionNames ?? [])
         }.value
     }
 
@@ -583,6 +607,65 @@ final class LibraryModel {
         return all
     }
 
+    // MARK: Tags
+
+    /// What there is to say about one photo.
+    func tags(on photo: String) -> PhotoTags { PhotoTags(readings[photo]?.reading, tagChanges[photo]) }
+
+    enum ReadState { case read, waiting, refused }
+    func state(of photo: String) -> ReadState { readings[photo].map { $0.reading == nil ? .refused : .read } ?? .waiting }
+
+    /// The people with a name who are in it.
+    func people(in photo: String) -> [String] {
+        namedPeople.filter { person in
+            person.added.contains(photo) || faces.groups.contains { $0.person.proposal == person.proposal && $0.sure.contains { $0.photo == photo } }
+        }.map(\.title)
+    }
+
+    /// The owner's own tags, the ones they used last first.
+    var ownTags: [String] {
+        var latest: [String: (name: String, date: Date)] = [:]
+        for (photo, changes) in tagChanges {
+            for tag in tags(on: photo).tags where tag.isOwn {
+                let date = changes.dates[tag.id] ?? .distantPast
+                if latest[tag.id].map({ $0.date < date }) ?? true { latest[tag.id] = (tag.name, date) }
+            }
+        }
+        return latest.values.sorted { $0.date > $1.date }.map(\.name)
+    }
+
+    /// Kept in the app. Photos never hears about it.
+    func setTag(_ name: String, isIn: Bool, on photo: String) {
+        var changes = tagChanges[photo] ?? TagChanges(id: photo)
+        changes.set(name, isIn: isIn)
+        keep(changes)
+    }
+
+    /// Whether what the app wrote about a photo counts.
+    func setSentence(isIn: Bool, on photo: String) {
+        var changes = tagChanges[photo] ?? TagChanges(id: photo)
+        changes.setSentence(isIn: isIn)
+        keep(changes)
+    }
+
+    private func keep(_ changes: TagChanges) {
+        tagChanges[changes.id] = changes
+        saveTags()
+        // They come several at a time, and going through a big library takes a moment.
+        tagTask?.cancel()
+        tagTask = Task {
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            await suggest()
+            await share()
+        }
+    }
+
+    private func saveTags() {
+        tagRound += 1
+        do { try tagStore.save(tagChanges) } catch { problem = "I couldn't save that tag, so I'll have forgotten it next time. \(error.localizedDescription)" }
+    }
+
     // MARK: People
 
     var namedPeople: [Decision] { decisions.filter { $0.kind == .person && !$0.isUndone && $0.album != nil }.sorted { $0.title < $1.title } }
@@ -635,6 +718,7 @@ final class LibraryModel {
         round += 1
         wantsReading = false
         refreshTask?.cancel()
+        tagTask?.cancel()
         await duplicates.startOver()
         await sharing.forget()
         defer { Task { await sharing.deleteCloudCopy() } }
@@ -647,7 +731,8 @@ final class LibraryModel {
             problem = "Some of it couldn't be deleted, so try again. \(error.localizedDescription)"
             return false
         }
-        (readings, decisions, wishes) = ([:], [], [])
+        (readings, tagChanges, decisions, wishes) = ([:], [:], [], [])
+        tagRound += 1
         (settled, made, proposals, lookalikes, kept) = ([], [], [], [], [:])
         (tried, triedFaces, skipped) = ([], [], 0)
         decisionsLoaded = true
@@ -724,7 +809,7 @@ final class LibraryModel {
     /// Also called when the app is about to be put away.
     func share() async {
         guard decisionsLoaded else { return }
-        await sharing.send(readings: readings, decisions: decisions, wishes: wishes, settings: faces.settings)
+        await sharing.send(readings: readings, decisions: decisions, wishes: wishes, tags: tagChanges, settings: faces.settings)
     }
 
     private func takeDeliveries() async {
@@ -746,6 +831,11 @@ final class LibraryModel {
                 if !delivery.opened.wishes.isEmpty {
                     wishes = Wish.merge(delivery.opened.wishes, into: wishes)
                     try wishStore.save(wishes)
+                }
+                if !delivery.opened.tags.isEmpty {
+                    tagChanges = TagChanges.merge(delivery.opened.tags, into: tagChanges)
+                    try tagStore.save(tagChanges)
+                    tagRound += 1
                 }
                 if !delivery.opened.decisions.isEmpty { faces.decisionsChanged() }
                 if let settings = delivery.opened.settings, try await faces.apply(settings) {

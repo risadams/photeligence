@@ -4,9 +4,9 @@ import SwiftUI
 /// The Mac and iPad: a sidebar, and a wall of proposals that makes use of the space.
 struct WideView: View {
     enum Screen: Hashable {
-        case proposals, kind(Proposal.Kind), people, duplicates, reading, album(String)
-        /// Describing an album. With an ID, it's changing the words of one described before.
-        case new(String?)
+        case search, proposals, kind(Proposal.Kind), people, duplicates, reading, album(String)
+        /// Describing an album, or changing the words of one described before.
+        case new(UUID)
     }
 
     @Environment(LibraryModel.self) private var library
@@ -15,7 +15,13 @@ struct WideView: View {
     @State private var opened: String?
     /// Where it was in line, so that the next one is still known once it's dealt with.
     @State private var place = 0
+    /// The photo that's open, on top of everything else.
+    @State private var looking: Viewer.Look?
+    @State private var isTagging = false
     @State private var describe = Describer()
+    /// What the page for a new album was opened for.
+    @State private var asked: Describer.Request?
+    @State private var viewer = Viewer()
     @AppStorage("listHidden") private var isHidden = false
 
     #if os(macOS)
@@ -30,16 +36,28 @@ struct WideView: View {
     var body: some View {
         HStack(spacing: 0) {
             if !isHidden {
-                Sidebar(screen: screen, openKind: openKind) { screen = $0; opened = nil }
+                Sidebar(screen: screen, openKind: openKind) { screen = $0; (opened, looking) = (nil, nil) }
                     .padding(.top, strip + 12)
                     .frame(width: 256)
                     .background(Color.paperWarm.ignoresSafeArea())
                 Color.paperEdge.frame(width: 1).ignoresSafeArea()
             }
-            detail
-                .padding(.top, strip + 12)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay(alignment: .top) { if opened != nil { steps } }
+            ZStack {
+                detail
+                    .padding(.top, strip + 12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .top) { if opened != nil { steps } }
+                    // Still there underneath, with whatever was being decided.
+                    .disabled(looking != nil)
+                    .accessibilityHidden(looking != nil)
+                if let looking {
+                    PhotoPage(photo: Binding { self.looking?.photo ?? looking.photo } set: { self.looking?.photo = $0 }, line: looking.line, isWriting: $isTagging)
+                        .padding(.top, strip + 12)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay(alignment: .top) { photoSteps(looking) }
+                        .background(Color.paper.ignoresSafeArea())
+                }
+            }
         }
         .overlay(alignment: .topLeading) { sidebarButton }
         #if os(macOS)
@@ -48,11 +66,21 @@ struct WideView: View {
         .background(Color.paper.ignoresSafeArea())
         .onChange(of: describe.request) {
             guard let request = describe.request else { return }
-            screen = .new(request.wish?.id)
-            opened = nil
+            (opened, looking) = (nil, nil)
+            // One that's been started isn't thrown away for asking twice.
+            if case .new = screen, request.isBlank, asked?.isBlank == true { return }
+            asked = request
+            screen = .new(request.id)
+        }
+        .onChange(of: viewer.look) { looking = viewer.look }
+        .onChange(of: viewer.search) {
+            screen = .search
+            (opened, looking) = (nil, nil)
         }
         .environment(describe)
+        .environment(viewer)
         .focusedSceneValue(describe)
+        .focusedSceneValue(viewer)
     }
 
     /// Back to the photos if there are any, or else to the list of what's still being looked for.
@@ -72,6 +100,7 @@ struct WideView: View {
             }
         } else {
             switch screen {
+            case .search: SearchPage()
             case .proposals: Wall(kind: nil, open: open) { screen = .people }
             case .kind(let kind): Wall(kind: kind, open: open) { screen = .people }.id(kind)
             case .people: PeopleWall(open: open) { screen = .album($0) }
@@ -84,11 +113,11 @@ struct WideView: View {
                 #endif
             case .album(let id): AlbumInPhotos(id: id, open: open).id(id)
             case .new(let id):
-                let wish = library.wishes.first { $0.id == id }
-                NewAlbum(wish: wish, done: show) {
+                let wish = asked?.wish.flatMap { old in library.wishes.first { $0.id == old.id } }
+                NewAlbum(wish: wish, start: asked, done: show) {
                     if let album = wish.flatMap(library.album) { screen = .album(album); return }
                     screen = .proposals
-                    if let id, library.proposals.contains(where: { $0.id == id }) { open(id) }
+                    if let wish, library.proposals.contains(where: { $0.id == wish.id }) { open(wish.id) }
                 }
                 .id(id)
             }
@@ -135,12 +164,40 @@ struct WideView: View {
         #endif
     }
 
+    /// Back to the page underneath, and on to the photos beside this one.
+    private func photoSteps(_ look: Viewer.Look) -> some View {
+        HStack(spacing: 0) {
+            Button { looking = nil } label: {
+                HStack(spacing: 6) { Image(systemName: "chevron.left").font(.system(size: 12, weight: .medium)); Text("Back").font(.small) }
+                    .foregroundStyle(Color.rose).frame(height: strip).contentShape(.rect)
+            }
+            .keyboardShortcut("[", modifiers: .command)
+            .accessibilityIdentifier("leave photo")
+            Spacer()
+            if look.line.count > 1, let index = look.line.firstIndex(of: look.photo) {
+                step("chevron.left", "Previous photo", isOn: index > 0) { looking?.photo = look.line[index - 1] }.keyboardShortcut(isTagging ? nil : .init(.leftArrow, modifiers: []))
+                Text("\(index + 1) of \(look.line.count)").font(.count).foregroundStyle(Color.inkMute)
+                step("chevron.right", "Next photo", isOn: index < look.line.count - 1) { looking?.photo = look.line[index + 1] }.keyboardShortcut(isTagging ? nil : .init(.rightArrow, modifiers: []))
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, isHidden ? edge.back : 40)
+        .padding(.trailing, 28)
+        #if os(iOS)
+        .containerCornerOffset(.leading)
+        #endif
+    }
+
     private func step(_ symbol: String, _ label: String, to index: Int) -> some View {
-        Button { open(line[index].id) } label: {
+        step(symbol, label, isOn: line.indices.contains(index)) { open(line[index].id) }
+    }
+
+    private func step(_ symbol: String, _ label: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.rose).frame(width: max(36, strip), height: strip).contentShape(.rect)
         }
-        .disabled(!line.indices.contains(index))
-        .opacity(line.indices.contains(index) ? 1 : 0.35)
+        .disabled(!isOn)
+        .opacity(isOn ? 1 : 0.35)
         .help(label)
         .accessibilityLabel(label)
     }
@@ -150,7 +207,7 @@ struct WideView: View {
         case .proposals: "All proposals"
         case .kind(let kind): kind.plural
         case .people: "People"
-        case .album, .reading, .new, .duplicates: "Back"
+        case .album, .reading, .new, .duplicates, .search: "Back"
         }
     }
 
@@ -185,6 +242,7 @@ private struct Sidebar: View {
     var openKind: Proposal.Kind?
     var go: (WideView.Screen) -> Void
     @Environment(LibraryModel.self) private var library
+    @Environment(Describer.self) private var describe
     #if os(macOS)
     private let height: (main: CGFloat, kind: CGFloat) = (38, 32)
     private let hasSettings = false
@@ -197,7 +255,7 @@ private struct Sidebar: View {
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    Button { go(.new(nil)) } label: {
+                    Button { describe() } label: {
                         HStack(spacing: 10) {
                             Text("New album").font(.text.weight(.medium)).foregroundStyle(isDescribing ? Color.ink : .rose)
                             Spacer(minLength: 0)
@@ -205,7 +263,16 @@ private struct Sidebar: View {
                         }
                         .frame(minHeight: height.main)
                     }
-                    .buttonStyle(SidebarRow(isHere: isDescribing)).accessibilityIdentifier("sidebar New album").padding(.bottom, 8)
+                    .buttonStyle(SidebarRow(isHere: isDescribing)).accessibilityIdentifier("sidebar New album")
+                    Button { go(.search) } label: {
+                        HStack(spacing: 10) {
+                            Text("Search").font(.text.weight(.medium))
+                            Spacer(minLength: 0)
+                            Image(systemName: "magnifyingglass").font(.system(size: 14)).foregroundStyle(Color.inkMute)
+                        }
+                        .frame(minHeight: height.main)
+                    }
+                    .buttonStyle(SidebarRow(isHere: here == .search)).accessibilityIdentifier("sidebar Search").padding(.bottom, 8)
                     row(.proposals, "Proposals", count: library.proposals.count).keyboardShortcut("1")
                     ForEach(kinds, id: \.self) { kind in
                         row(.kind(kind), kind.plural, count: library.proposals.count { $0.kind == kind }, tone: kind.tone)

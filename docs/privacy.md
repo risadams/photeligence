@@ -9,7 +9,7 @@ This is the privacy policy for Photeligence on iPhone, iPad and Mac. In effect f
 | Your photos | Yes, in Photos | Not by this app | Never |
 | Notes about each photo | Yes | If sharing is on | Never |
 | Tiny versions, for finding duplicates | Yes | Never | Never |
-| Names, albums, descriptions, rules | Yes | If sharing is on | Never |
+| Names, tags, albums, descriptions, rules | Yes | If sharing is on | Never |
 | Face data | If you turn it on | Never | Never |
 | Your contacts | Read if you allow it, not saved | Never | Never |
 
@@ -21,11 +21,13 @@ Sharing between your devices is on from the start, and you can turn it off. “W
 
 **Notes about each photo.** The app reads each photo with Apple's built-in model and smaller ones that come with the app. They all run on your device. For each photo it writes down one sentence saying what's in the picture, what kind of picture it is, what people are doing, the kind of place, the occasion, up to four things it can see, and how many faces there are. It counts faces even when face matching is off, but a count doesn't say whose they are. If the picture is a screenshot or a document, the sentence can mention what's on it.
 
+**Your tags.** If you add a tag to a photo, take one off or say that a sentence is wrong, the app saves that next to its notes. It doesn't write tags into your photos.
+
 **Duplicates.** To find photos you have more than once, the app makes a tiny version of each one, 16 dots by 16, and compares them on your device. For the ones that match, it also checks whether each is a favorite, edited or a Live Photo, and which albums it's in, so it can suggest which to keep. The tiny versions aren't shared. Otherwise they're treated like the notes: they're deleted when the notes are, and backups of your device can include them.
 
 **Places.** Place names come from a list inside the app, so your photos' locations aren't sent to a map service. The app doesn't ask where your device is.
 
-**Your answers.** The app remembers the albums you approved or turned down and which photos were in them, the duplicates you've kept or set aside, the names you've given people, the albums you've described, the rules you've built, and your settings.
+**Your answers.** The app remembers the albums you approved or turned down and which photos were in them, the duplicates you've kept or set aside, the names you've given people, the tags you've changed, the albums you've described, the rules you've built, and your settings.
 
 **What it's for.** All of this is used to suggest albums, find duplicates and make the albums you approve, and for nothing else. It isn't used for advertising or marketing, or to train models. The app adds albums to Photos only when you approve them, and it never edits or deletes a photo.
 
@@ -61,7 +63,7 @@ If your device is signed in to iCloud, the app shares its notes about your photo
 
 This is kept in the private part of your iCloud account, which we can't see into. Apple encrypts it. If you've turned on Advanced Data Protection, the files the app keeps there are end-to-end encrypted, so Apple can't read them either. iCloud is run by Apple under [Apple's privacy policy](https://www.apple.com/legal/privacy/).
 
-When a photo is deleted or hidden, the device that sent the note about it takes that note out of iCloud the next time it looks through your library and connects.
+When a photo is deleted or hidden, the device that sent the note about it, or a tag you changed on it, takes that out of iCloud the next time it looks through your library and connects.
 
 Turning sharing off stops new things from being sent. What's already in iCloud stays until you delete it.
 
@@ -90,7 +92,7 @@ We don't have your photos, notes or face data, so we can't look them up or delet
 
 **What “Delete everything” does.** Your photos stay where they are, and so do the albums in Photos. Reading, face matching and sharing are turned off, or the app would write it all down again. Until you turn them back on, all it remembers is that they're off. Your other devices stop sharing the next time they connect, and keep their own copy. If the app can't reach iCloud, it tells you, and tries again each time you open it until the copy there is gone. Apple clears deleted files from its servers on its own schedule.
 
-**What goes by itself.** When you delete a photo or hide it, the note about it goes the next time the app looks through your library, which it does each time you open it. An album you've answered about keeps its list of photos, which can still have the ID of a deleted one, but not what was in it. Deleting an album doesn't delete the name you gave it.
+**What goes by itself.** When you delete a photo or hide it, the note about it and any tags you changed go the next time the app looks through your library, which it does each time you open it. An album you've answered about keeps its list of photos, which can still have the ID of a deleted one, but not what was in it. Deleting an album doesn't delete the name you gave it.
 
 **What stays.** Until you do one of these things, the app keeps its notes and your answers. Backups of your device can include them, but not face data, and deleting everything doesn't change the backups you already have.
 

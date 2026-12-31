@@ -44,15 +44,17 @@ public struct Wish: Codable, Sendable, Equatable, Identifiable {
         case person(String)
         case place(String)
         case time(Period)
-        /// Someone who mustn't be in it, and somewhere it mustn't be from. Only in rules.
+        /// Someone who mustn't be in it, and somewhere it mustn't be from.
         case withoutPerson(String)
         case outside(String)
+        /// Something the owner tagged it with, word for word.
+        case tagged(String)
 
         public var id: Self { self }
 
         public var label: String {
             switch self {
-            case .shows, .person, .place, .time: name
+            case .shows, .person, .place, .time, .tagged: name
             case .without: "no \(name)"
             case .withoutPerson: "not \(name)"
             case .outside: "not in \(name)"
@@ -62,7 +64,7 @@ public struct Wish: Codable, Sendable, Equatable, Identifiable {
         /// What it's about, whether that's wanted or not.
         public var name: String {
             switch self {
-            case .shows(let name), .person(let name), .place(let name), .without(let name), .withoutPerson(let name), .outside(let name): name
+            case .shows(let name), .person(let name), .place(let name), .without(let name), .withoutPerson(let name), .outside(let name), .tagged(let name): name
             case .time(let period): period.label
             }
         }
@@ -70,7 +72,7 @@ public struct Wish: Codable, Sendable, Equatable, Identifiable {
         public var leavesOut: Bool {
             switch self {
             case .without, .withoutPerson, .outside: true
-            case .shows, .person, .place, .time: false
+            case .shows, .person, .place, .time, .tagged: false
             }
         }
     }

@@ -14,6 +14,8 @@ public struct WishReading: Sendable, Equatable {
     public struct Setting: Sendable {
         /// The names people were given in the app.
         public var people: [String]
+        /// What they've tagged photos with, by the plain word.
+        var tags: [String: String]
         var places: [String: String]
         /// Countries and big regions the library has nothing from. Better to say so than to ignore the word.
         var elsewhere: [String: String]
@@ -22,8 +24,9 @@ public struct WishReading: Sendable, Equatable {
         public var today: Date
         public var calendar: Calendar
 
-        public init(people: [String] = [], places: Set<Place> = [], regions: [String] = [], isSouthern: Bool = false, today: Date = .now, calendar: Calendar = Proposer.calendar) {
+        public init(people: [String] = [], tags: [String] = [], places: Set<Place> = [], regions: [String] = [], isSouthern: Bool = false, today: Date = .now, calendar: Calendar = Proposer.calendar) {
             self.people = people
+            self.tags = Dictionary(tags.map { (WishFinder.plain($0), $0) }) { first, _ in first }
             self.isSouthern = isSouthern
             self.today = today
             self.calendar = calendar
@@ -62,6 +65,8 @@ public struct WishReading: Sendable, Equatable {
         var isCapital: Bool
         var isPossessive: Bool
         var isUsed = false
+        var isName = false
+        var isPlace = false
         var year: Int? { plain.count == 4 ? Int(plain).flatMap { (1900...2100).contains($0) ? $0 : nil } : nil }
     }
 
@@ -82,9 +87,28 @@ public struct WishReading: Sendable, Equatable {
         readTimes()
         readPeople()
         readPlaces()
+        readTags()
         readThings(words)
+        // "Biscuit" is a name to whoever tagged a dog with it, although it's on the list as something to eat.
+        rules = rules.map { rule in
+            guard let tag = setting.tags[WishFinder.plain(rule.name)], !setting.people.contains(rule.name) else { return rule }
+            return switch rule {
+            case .person: .tagged(tag)
+            case .withoutPerson: .without(tag)
+            default: rule
+            }
+        }
         var seen = Set<Wish.Rule>()
         rules = rules.filter { seen.insert($0).inserted }
+    }
+
+    private static let leaving: Set<String> = ["without", "no", "not", "except", "excluding", "minus"]
+
+    /// Whether what starts here is to be left out: "not in Maine", "without June and Sam". In "without people in Maine", Maine isn't.
+    private func isLeftOut(_ index: Int, past words: Set<String>, or isSame: (Token) -> Bool) -> Bool {
+        var before = index - 1
+        while tokens.indices.contains(before), words.contains(plain(before)) || isSame(tokens[before]) { before -= 1 }
+        return Self.leaving.contains(plain(before))
     }
 
     private func plain(_ index: Int) -> String { tokens.indices.contains(index) ? tokens[index].plain : "" }
@@ -221,7 +245,8 @@ public struct WishReading: Sendable, Equatable {
                 default: break
                 }
             }
-            rules.append(.time(period))
+            // There's no rule for every year but one. Leaving it out beats finding just what they didn't want.
+            if isLeftOut(uses.min() ?? index, past: ["in", "from", "the"], or: { _ in false }) { unused.append("not \(period.label)") } else { rules.append(.time(period)) }
             for used in uses { tokens[used].isUsed = true }
             index = end
         }
@@ -241,8 +266,9 @@ public struct WishReading: Sendable, Equatable {
         let names = Dictionary(setting.people.map { (WishFinder.plain($0), $0) }) { first, _ in first }
         for index in tokens.indices {
             guard let (name, end) = longest(from: index, { names[$0] }) else { continue }
-            rules.append(.person(name))
+            rules.append(isLeftOut(index, past: ["and", "or", "nor", "with", "of", "the"], or: \.isName) ? .withoutPerson(name) : .person(name))
             use(index..<end)
+            for index in index..<end { tokens[index].isName = true }
         }
     }
 
@@ -262,10 +288,26 @@ public struct WishReading: Sendable, Equatable {
             }
             // "Us" is a word far more often than a country.
             if tokens[index].plain == "us", tokens[index].text != "US" { continue }
-            rules.append(.place(name))
+            rules.append(isLeftOut(index, past: ["and", "or", "nor", "in", "from", "at", "of", "the"], or: \.isPlace) ? .outside(name) : .place(name))
             use(index..<end)
+            for index in index..<end { tokens[index].isPlace = true }
         }
     }
+
+    /// The owner's own tags. Ordinary words are left for later, so "dogs" finds every dog and not only the ones they tagged.
+    private mutating func readTags() {
+        for index in tokens.indices {
+            guard let (tag, end) = longest(from: index, { setting.tags[$0] }) else { continue }
+            let words = tokens[index..<end].map(\.plain)
+            guard WishWords.kinds(of: words.joined(separator: " ")) == nil, !words.allSatisfy({ WishWords.isEmpty($0) || WishWords.colors.contains($0) }) else { continue }
+            rules.append(isLeftOut(index, past: ["and", "or", "nor", "with", "of", "the"], or: \.isName) ? .without(tag) : .tagged(tag))
+            use(index..<end)
+            for index in index..<end { tokens[index].isName = true }
+        }
+    }
+
+    /// What to look for when they're searching. A word that says too little for an album may still be a tag.
+    public func searching(for words: String) -> [Wish.Rule] { rules.isEmpty && !WishFinder.plain(words).isEmpty ? [.shows(words)] : rules }
 
     /// Not a word the app has heard of.
     private static func isUnknown(_ word: String) -> Bool {
@@ -286,15 +328,15 @@ public struct WishReading: Sendable, Equatable {
             let token = tokens[index]
             defer { index += 1 }
             if token.isUsed { color = nil; continue }
-            if ["without", "no", "not", "except", "excluding", "minus"].contains(token.plain) { isWithout = true; continue }
+            if Self.leaving.contains(token.plain) { isWithout = true; continue }
             if ["with", "but"].contains(token.plain) { isWithout = false }
             if token.plain == "or" { isOr = true; continue }
             // "Mom", or "photos of me".
-            if WishWords.relations.contains(token.plain) || (token.plain == "me" && ["of", "with"].contains(plain(index - 1))) { rules.append(.person(token.text)); continue }
+            if WishWords.relations.contains(token.plain) || (token.plain == "me" && ["of", "with"].contains(plain(index - 1))) { rules.append(isWithout ? .withoutPerson(token.text) : .person(token.text)); continue }
             // "Photos of Biscuit" is about a pet or a person, and "photos of biscuits" isn't.
             if token.isCapital, !isShouting, index > 0, token.isPossessive || ["with", "of", "and", "for"].contains(plain(index - 1)),
                WishWords.forms(token.plain).count == 1, !WishWords.isEmpty(token.plain), !Self.capitals.contains(token.plain) {
-                rules.append(.person(token.text))
+                rules.append(isWithout ? .withoutPerson(token.text) : .person(token.text))
                 continue
             }
             // The Eiffel Tower, Niagara Falls. Two capitals in a row with a word the list doesn't have.
@@ -302,7 +344,8 @@ public struct WishReading: Sendable, Equatable {
                 let end = tokens[index...].firstIndex { !$0.isCapital || $0.isUsed } ?? tokens.count
                 let run = tokens[index..<end]
                 if run.count > 1, run.contains(where: { Self.isUnknown($0.plain) }), longest(from: index, { WishWords.kinds(of: $0) == nil ? nil : $0 })?.end ?? 0 < end {
-                    rules.append(.person(run.map(\.raw).joined(separator: " ")))
+                    let name = run.map(\.raw).joined(separator: " ")
+                    rules.append(isWithout ? .withoutPerson(name) : .person(name))
                     index = end - 1
                     continue
                 }
@@ -320,7 +363,8 @@ public struct WishReading: Sendable, Equatable {
             if WishWords.colors.contains(token.plain) { color = token; continue }
             // A name nobody was given in the app. It stays, so the owner sees that it finds nothing, and why.
             if token.isCapital && !isShouting && (index > 0 || classes[token.plain] == .personalName || token.isPossessive || plain(1) == "and") || plain(index - 1) == "with" && classes[token.plain] == .personalName {
-                rules.append(.person(token.text.prefix(1).uppercased() + token.text.dropFirst()))
+                let name = token.text.prefix(1).uppercased() + token.text.dropFirst()
+                rules.append(isWithout ? .withoutPerson(name) : .person(name))
                 continue
             }
             if let kind = classes[token.plain], [.verb, .adverb, .adjective, .number, .interjection].contains(kind) || token.plain.contains(where: \.isNumber) { doubtful.append(token); continue }

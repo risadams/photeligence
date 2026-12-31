@@ -9,6 +9,9 @@ public struct WishFinder: Sendable {
     /// A photo's words, each with the forms it could be, ready for comparing.
     private struct Words {
         var each: [Set<String>] = []
+        /// What the owner says isn't there, and the words of the tags alone. The app's sentence can't overrule them.
+        var denied: [String] = []
+        var tags: [Set<String>] = []
         func has(_ some: Set<String>) -> Bool { each.contains { !$0.isDisjoint(with: some) } }
         var hasSomeone: Bool { each.contains { $0.contains(where: WishWords.isSomeone) } }
     }
@@ -47,8 +50,12 @@ public struct WishFinder: Sendable {
     private struct Thing {
         var single: Set<String> = []
         var phrases: [[Set<String>]] = []
+        /// What was asked for, without the kinds of it.
+        var names: [String]
 
-        init(_ words: [String]) {
+        init(_ names: [String], kinds: [String] = []) {
+            self.names = names.map(WishFinder.plain)
+            let words = names + kinds
             for word in words {
                 let parts = WishWords.split(word)
                 if parts.count == 1 { single.formUnion(WishWords.forms(parts[0])) } else if parts.count > 1 { phrases.append(parts.map(WishWords.forms)) }
@@ -56,6 +63,10 @@ public struct WishFinder: Sendable {
         }
 
         func isIn(_ words: Words) -> Bool {
+            // A balloon doesn't make it a party when the owner said it wasn't one. A tag that says so in as many words does.
+            if let denied = words.denied.first(where: { denied in names.contains { WishWords.isSame(denied, $0) } }) {
+                return (WishWords.fixed.contains(denied) ? Thing(names) : self).isIn(Words(each: words.tags))
+            }
             if words.has(single) { return true }
             return phrases.contains { phrase in
                 guard words.each.count >= phrase.count, words.has(phrase[0]) else { return false }
@@ -68,7 +79,7 @@ public struct WishFinder: Sendable {
 
     private enum Check {
         /// Each of these has to be there.
-        case shows([Thing]), without([Thing]), person(Set<String>), place(String), withoutPerson(Set<String>), outside(String)
+        case shows([Thing]), without([Thing]), person(String, Set<String>), place(String), withoutPerson(String, Set<String>), outside(String), tagged(String)
         case time(Wish.Period, from: Date?, before: Date?)
     }
 
@@ -96,43 +107,47 @@ public struct WishFinder: Sendable {
     /// "red flower" needs both words, but "fire hydrant" and "teddy bear" are on the list as they are.
     private static func things(_ name: String) -> [Thing] {
         let either = name.components(separatedBy: " or ")
-        if either.count > 1 { return [Thing(either.flatMap { [$0] + (WishWords.kinds(of: plain($0)) ?? []) })] }
-        if let kinds = WishWords.kinds(of: plain(name)) { return [Thing([name] + kinds)] }
-        return WishWords.split(name).map { Thing([$0] + (WishWords.kinds(of: $0) ?? [])) }
+        if either.count > 1 { return [Thing(either, kinds: either.flatMap { WishWords.kinds(of: plain($0)) ?? [] })] }
+        if let kinds = WishWords.kinds(of: plain(name)) { return [Thing([name], kinds: kinds)] }
+        return WishWords.split(name).map { Thing([$0], kinds: WishWords.kinds(of: $0) ?? []) }
     }
 
     private func check(_ rule: Wish.Rule) -> Check {
         switch rule {
         case .shows(let name): .shows(Self.things(name))
         case .without(let name): .without(Self.things(name))
-        case .person(let name): .person(people[Self.plain(name)] ?? [])
+        case .person(let name): .person(name, people[Self.plain(name)] ?? [])
         case .place(let name): .place(Self.plain(name))
-        case .withoutPerson(let name): .withoutPerson(people[Self.plain(name)] ?? [])
+        case .withoutPerson(let name): .withoutPerson(name, people[Self.plain(name)] ?? [])
         case .outside(let name): .outside(Self.plain(name))
+        case .tagged(let name): .tagged(name)
         case .time(let period): .time(period, from: period.exact(calendar).from, before: period.exact(calendar).before)
         }
     }
 
     private static func words(_ photo: Photo, _ notes: inout Notes) -> Words {
         guard let reading = photo.reading else { return Words() }
-        var text = [reading.caption, reading.things.joined(separator: " . "), reading.activities.map(\.rawValue).joined(separator: " . ")]
+        var text = [reading.things.joined(separator: " . "), reading.activities.map(\.rawValue).joined(separator: " . ")]
         if reading.scene != .other { text.append(reading.scene.rawValue) }
         if reading.occasion != .none { text.append(reading.occasion.rawValue) }
         if reading.subject == .people { text.append("people") }
         if reading.kind != .photo { text.append(reading.kind.rawValue) }
         if photo.isScreenshot { text.append("screenshot") }
-        return Words(each: WishWords.split(text.joined(separator: " . ")).map { notes.forms($0) })
+        let tags = WishWords.split(text.joined(separator: " . ")).map { notes.forms($0) }
+        return Words(each: WishWords.split(reading.caption).map { notes.forms($0) } + tags, denied: photo.removedTags, tags: photo.removedTags.isEmpty ? [] : tags)
     }
 
     private func passes(_ check: Check, _ photo: Photo, _ words: Words, _ notes: inout Notes) -> Bool {
         switch check {
         case .shows(let things): return things.allSatisfy { $0.isIn(words) }
-        case .without(let things): return photo.reading != nil && !things.allSatisfy { $0.isIn(words) }
-        case .person(let photos): return photos.contains(photo.id)
-        case .place(let name): return photo.place.map { notes.names($0).contains(name) } ?? false
+        case .without(let things): return photo.reading != nil && !photo.isUnread && !things.allSatisfy { $0.isIn(words) }
+        // Tagging it with a name or a place says who or where it is, when a face or a location can't.
+        case .person(let name, let photos): return photos.contains(photo.id) || photo.isTagged(name)
+        case .place(let name): return photo.place.map { notes.names($0).contains(name) } ?? false || photo.isTagged(name)
+        case .tagged(let name): return photo.isTagged(name)
         // It takes a look to know who isn't there. A photo from a spot with no name isn't from anywhere that has one.
-        case .withoutPerson(let photos): return !photos.contains(photo.id) && looked?.contains(photo.id) ?? true
-        case .outside(let name): return photo.spot != nil && !(photo.place.map { notes.names($0).contains(name) } ?? false)
+        case .withoutPerson(let name, let photos): return !photos.contains(photo.id) && !photo.isTagged(name) && looked?.contains(photo.id) ?? true
+        case .outside(let name): return photo.spot != nil && !(photo.place.map { notes.names($0).contains(name) } ?? false) && !photo.isTagged(name)
         case .time(let period, let from, let before):
             if let from, photo.date < from { return false }
             if let before, photo.date >= before { return false }
@@ -180,23 +195,27 @@ public struct WishFinder: Sendable {
 
     /// Finds what fits all of the rules, except where one is enough: with `isEither` that's one of the people or things,
     /// and a rule that was built says it for each. `photos` must be sorted by date.
-    public func find(_ rules: [Wish.Rule], isEither: Bool = false, build: Wish.Build? = nil, in photos: [Photo]) -> Found {
+    /// - Parameter everything: Screenshots, receipts and the like too, whatever was asked for. An album is better off without them,
+    ///   but someone searching wants what's there.
+    public func find(_ rules: [Wish.Rule], isEither: Bool = false, build: Wish.Build? = nil, everything: Bool = false, in photos: [Photo]) -> Found {
         var found = Found()
         guard !rules.isEmpty else { return found }
-        let checks = rules.map(check), papers = Self.wantsPapers(rules)
+        let checks = rules.map(check), papers = everything || Self.wantsPapers(rules)
         let seen = rules.indices.filter { if case .shows = rules[$0] { true } else { false } }
         let places = rules.indices.filter { if case .place = rules[$0] { true } else { false } }
         let times = rules.indices.filter { if case .time = rules[$0] { true } else { false } }
         let named = rules.indices.filter { if case .person = rules[$0] { true } else { false } }
+        let tagged = rules.indices.filter { if case .tagged = rules[$0] { true } else { false } }
         // Nowhere is in both Maine and Vermont, so with two places or two times, one of them is enough.
         var groups = [places, times]
-        if let build { groups += (build.anyPerson ? [named] : []) + (build.anyThing ? [seen] : []) } else if isEither { groups.append(named + seen) }
+        if let build { groups += (build.anyPerson ? [named] : []) + (build.anyThing ? [seen + tagged] : []) } else if isEither { groups.append(named + seen + tagged) }
         let someone = Set(seen.filter { rules[$0].label.split(separator: " ").contains { WishWords.isSomeone(String($0)) } })
         var nearly: [(photo: Photo, missing: Int)] = []
         var vague: [(photo: Photo, missing: Int)] = []
         var days = Set<Date>(), notes = Notes()
         let needsWords = rules.contains(where: \.needsReading)
-        for photo in photos where papers || photo.looksLikeAPhoto {
+        // Whatever it is, the owner tagged it with this.
+        for photo in photos where papers || photo.looksLikeAPhoto || tagged.contains(where: { photo.isTagged(rules[$0].name) }) {
             // Who, where and when are known before a photo has been read. What's in it isn't.
             if photo.reading == nil, !seen.isEmpty { continue }
             let words = needsWords ? Self.words(photo, &notes) : Words()
@@ -231,6 +250,7 @@ public struct WishFinder: Sendable {
             case .shows(let name): .init(id: photo.id, reason: "Same day, but I can't see “\(name)” in it.")
             case .person(let name): .init(id: photo.id, reason: "Same day, but I can't find \(name) in it.")
             case .place where photo.spot == nil: .init(id: photo.id, reason: "Same day, but it has no location saved.")
+            case .tagged(let name): .init(id: photo.id, reason: "Same day, but you haven't tagged it “\(name)”.")
             case .place, .time, .without, .withoutPerson, .outside: nil
             }
         }.suffix(12) + vague.suffix(12).map { .init(id: $0.photo.id, reason: "Someone's in it, but I can't tell who. You asked for \(rules[$0.missing].label).") }
@@ -279,6 +299,8 @@ public struct WishFinder: Sendable {
         public var detail = ""
         public var count: Int
         public var id: String { name }
+        /// How it's shown.
+        public var label: String { WishWords.label(name) }
     }
 
     /// Countries, regions, parks and towns, the ones with the most photos first.
@@ -305,6 +327,13 @@ public struct WishFinder: Sendable {
         return Dictionary(grouping: choices, by: { plain($0.name) }).values.compactMap { $0.max { $0.count < $1.count } }.sorted { ($0.count, $1.name) > ($1.count, $0.name) }
     }
 
+    /// What the owner has tagged photos with, the most used first.
+    public static func tags(in photos: [Photo]) -> [Choice] {
+        var counts: [String: (name: String, count: Int)] = [:]
+        for name in photos.lazy.flatMap(\.ownTags) { counts[plain(name), default: (name, 0)].count += 1 }
+        return counts.values.map { Choice(name: $0.name, count: $0.count) }.sorted { ($0.count, $1.name) > ($1.count, $0.name) }
+    }
+
     /// Years with photos, the latest first.
     public func years(in photos: [Photo]) -> [Choice] {
         var notes = Notes(), counts: [Int: Int] = [:]
@@ -313,17 +342,26 @@ public struct WishFinder: Sendable {
     }
 
     /// The things on the word list that turn up most in what's been read, each with as many photos as a rule would find.
+    /// What's only in the owner's own tags isn't listed: “Grandma's house” is no sign of houses.
     public func things(in photos: [Photo], most: Int = 40) -> [Choice] {
         let list = Self.listed
-        var notes = Notes(), counts = Array(repeating: 0, count: list.names.count)
+        var notes = Notes(), counts = Array(repeating: 0, count: list.names.count), seen = Set<Int>()
         for photo in photos where photo.looksLikeAPhoto && photo.reading != nil {
             let words = Self.words(photo, &notes)
             // Only what has a word in the caption is worth a closer look.
             var maybe = Set<Int>()
             for word in words.each { for form in word { if let some = list.clues[form] { maybe.formUnion(some) } } }
-            for index in maybe where list.things[index].allSatisfy({ $0.isIn(words) }) { counts[index] += 1 }
+            let fits = maybe.filter { index in list.things[index].allSatisfy { $0.isIn(words) } }
+            for index in fits { counts[index] += 1 }
+            guard !photo.isUnread, !seen.isSuperset(of: fits) else { continue }
+            guard !photo.ownTags.isEmpty else { seen.formUnion(fits); continue }
+            var bare = photo
+            let own = Set(photo.ownTags.map(Self.plain))
+            bare.reading?.things.removeAll(where: own.contains)
+            let before = Self.words(bare, &notes)
+            seen.formUnion(fits.filter { index in list.things[index].allSatisfy { $0.isIn(before) } })
         }
-        return counts.indices.filter { counts[$0] > 0 }.map { Choice(name: list.names[$0], count: counts[$0]) }
+        return seen.map { Choice(name: list.names[$0], count: counts[$0]) }
             .sorted { ($0.count, $1.name) > ($1.count, $0.name) }.prefix(most).map { $0 }
     }
 
@@ -346,7 +384,7 @@ extension Wish.Rule {
     public var needsReading: Bool {
         switch self {
         case .shows, .without: true
-        case .person, .place, .time, .withoutPerson, .outside: false
+        case .person, .place, .time, .withoutPerson, .outside, .tagged: false
         }
     }
 }

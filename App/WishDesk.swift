@@ -8,17 +8,20 @@ struct WishDesk: Sendable {
     let finder: WishFinder
     /// Sorted by date.
     let photos: [Photo]
+    /// What the owner has tagged photos with.
+    let tags: [WishFinder.Choice]
 
-    init(photos: [Photo] = [], readings: [String: SavedReading] = [:], named: [String: Set<String>] = [:], looked: Set<String>? = nil, regions: [String] = []) {
+    init(photos: [Photo] = [], readings: [String: SavedReading] = [:], tags: [String: TagChanges] = [:], named: [String: Set<String>] = [:], looked: Set<String>? = nil, regions: [String] = []) {
         self.photos = photos.map { photo in
             var photo = photo
             photo.reading = readings[photo.id]?.reading
-            return photo
+            return photo.with(tags[photo.id])
         }.sorted { $0.date < $1.date }
+        self.tags = WishFinder.tags(in: self.photos)
         finder = WishFinder(people: named, looked: looked)
         // Most of the photos say which half of the world the seasons go by.
         let located = photos.compactMap(\.spot)
-        setting = .init(people: Array(named.keys), places: Set(photos.compactMap(\.place)), regions: regions, isSouthern: located.count { $0.latitude < 0 } * 2 > located.count)
+        setting = .init(people: Array(named.keys), tags: self.tags.map(\.name), places: Set(photos.compactMap(\.place)), regions: regions, isSouthern: located.count { $0.latitude < 0 } * 2 > located.count)
     }
 
     struct Answer: Sendable, Equatable {
@@ -34,7 +37,7 @@ struct WishDesk: Sendable {
         var found = WishFinder.Found()
 
         /// What one of can be enough, if the owner says so.
-        var subjects: [Wish.Rule] { rules.filter { switch $0 { case .shows, .person: true; default: false } } }
+        var subjects: [Wish.Rule] { rules.filter { switch $0 { case .shows, .person, .tagged: true; default: false } } }
         /// Whether reading more photos could change this. Who, where and when don't need it.
         var needsReading: Bool { rules.contains(where: \.needsReading) }
     }
@@ -43,11 +46,44 @@ struct WishDesk: Sendable {
         let reading = WishReading(words, setting)
         var answer = Answer(removed: removed.intersection(reading.rules), unused: reading.unused)
         for rule in reading.rules where !removed.contains(rule) && !answer.rules.contains(rule) { answer.rules.append(rule) }
-        for case .person(let name) in answer.rules where !finder.knows(name) {
-            if setting.people.count(where: { $0.lowercased().hasPrefix(name.lowercased() + " ") }) > 1 { answer.shared.append(name) } else { answer.unknown.append(name) }
-        }
+        note(names: &answer)
         answer.found = finder.find(answer.rules, isEither: isEither && answer.subjects.count > 1, in: photos)
         return answer
+    }
+
+    enum Search: Equatable, Sendable {
+        /// Whatever was typed, understood the way a description is.
+        case words(String)
+        /// One of the owner's own tags, and nothing else that goes by that name.
+        case tag(String)
+
+        var text: String { switch self { case .words(let text), .tag(let text): text } }
+        var isEmpty: Bool { text.allSatisfy(\.isWhitespace) }
+    }
+
+    /// Everything that fits. Screenshots and receipts too, because whoever's searching wants what's there.
+    func search(_ search: Search) -> Answer {
+        var answer = Answer()
+        switch search {
+        case .tag(let name): answer.rules = [.tagged(name)]
+        case .words(let words):
+            let reading = WishReading(words, setting)
+            answer.rules = reading.searching(for: words)
+            // A word that says too little was looked for after all, if it was all there was.
+            answer.unused = reading.rules.isEmpty ? [] : reading.unused
+        }
+        note(names: &answer)
+        answer.found = finder.find(answer.rules, everything: true, in: photos)
+        return answer
+    }
+
+    /// The names that nobody goes by, or more than one person does.
+    private func note(names answer: inout Answer) {
+        for rule in answer.rules {
+            let name = rule.name
+            switch rule { case .person, .withoutPerson: if finder.knows(name) { continue }; default: continue }
+            if setting.people.count(where: { $0.lowercased().hasPrefix(name.lowercased() + " ") }) > 1 { answer.shared.append(name) } else { answer.unknown.append(name) }
+        }
     }
 
     func answer(_ draft: RuleDraft) -> Answer {
@@ -68,11 +104,11 @@ struct WishDesk: Sendable {
     /// What turns up most. It takes about a second with a hundred thousand photos.
     func things() -> [WishFinder.Choice] { finder.things(in: photos) }
 
-    /// What was typed as something to see in the picture, the way a description would take it. No names if there's nothing
+    /// What was typed as something to see in the picture, the way a description would take it. No rules if there's nothing
     /// in it to look for.
-    func look(for words: String) -> (names: [String], count: Int) {
-        let rules = WishReading(words, setting).rules.filter { if case .shows = $0 { true } else { false } }
-        return (rules.map(\.name), rules.isEmpty ? 0 : finder.find(rules, in: photos).sure.count)
+    func look(for words: String) -> (rules: [Wish.Rule], count: Int) {
+        let rules = WishReading(words, setting).rules.filter { switch $0 { case .shows, .tagged: true; default: false } }
+        return (rules, rules.isEmpty ? 0 : finder.find(rules, in: photos).sure.count)
     }
 
     /// How many photos fit one part by itself.

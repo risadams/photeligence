@@ -65,12 +65,12 @@ extension Draft {
     /// What tapping a photo does, or did.
     var hint: String {
         #if os(macOS)
-        let tap = "Click"
+        let tap = "Click", hold = "right-click"
         #else
-        let tap = "Tap"
+        let tap = "Tap", hold = "hold"
         #endif
         return switch leftOut.count {
-        case 0: "\(tap) a photo to leave it out."
+        case 0: "\(tap) a photo to leave it out, or \(hold) it to see its tags."
         case 1: "1 photo left out. \(tap) it to put it back."
         case let count: "\(count) photos left out. \(tap) one to put it back."
         }
@@ -96,6 +96,8 @@ struct Reason: View {
 struct PhotoTile: View {
     var id: String
     var points: CGFloat
+    /// All of the proposal's, for stepping through them one by one.
+    var line: [String]
     @Binding var draft: Draft
     @Environment(LibraryModel.self) private var library
 
@@ -108,6 +110,7 @@ struct PhotoTile: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .looksCloser(id, among: line)
         .accessibilityLabel(library.taken[id].map { "Photo from \($0.formatted(date: .long, time: .shortened))" } ?? "Photo")
         .accessibilityValue(isOut ? "Left out" : "In the album")
         .accessibilityIdentifier("photo")
@@ -124,7 +127,7 @@ struct Doubts: View {
             Text("I'm not sure about \(proposal.unsure.count)").font(.heading).accessibilityAddTraits(.isHeader)
             ForEach(proposal.unsure) { doubt in
                 HStack(spacing: 12) {
-                    AssetImage(id: doubt.id, points: 84).frame(width: 84, height: 63).clipShape(.rect(cornerRadius: 6))
+                    AssetImage(id: doubt.id, points: 84).frame(width: 84, height: 63).clipShape(.rect(cornerRadius: 6)).contentShape(.rect).looksCloser(doubt.id, among: proposal.unsure.map(\.id))
                     Text(doubt.reason).font(.small).foregroundStyle(Color.inkSoft).frame(maxWidth: .infinity, alignment: .leading)
                     Button(draft.addedIn.contains(doubt.id) ? "Take out" : "Add") { draft.addedIn.formSymmetricDifference([doubt.id]) }.buttonStyle(.quiet)
                 }

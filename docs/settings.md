@@ -35,7 +35,7 @@ The two face switches change on all your sharing devices at once. The reading on
 
 | Setting | Starts | What it does |
 | :--- | :--- | :--- |
-| Delete everything | | Deletes what the app has read, your answers and any face data, here and in iCloud. Your photos and albums stay. Can't be undone |
+| Delete everything | | Deletes what the app has read, your answers, your tags and any face data, here and in iCloud. Your photos and albums stay. Can't be undone |
 
 Afterwards it's as if you'd just installed it, except that reading, faces and sharing wait for you to turn them on. It may suggest albums you already have, because it's forgotten making them. Your other devices keep their own copy, so [do it on each one](privacy.md#how-to-delete-things).
 

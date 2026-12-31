@@ -53,8 +53,8 @@ public struct SharedSettings: Codable, Sendable, Equatable {
 
 /// What one device sends the others. Never edited once made, so two devices can't overwrite each other.
 public struct Parcel: Codable, Sendable, Equatable, Identifiable {
-    /// 2 added albums described in words, 3 the rules someone builds, and 4 duplicates.
-    public static let currentVersion = 4
+    /// 2 added albums described in words, 3 the rules someone builds, 4 duplicates, and 5 the owner's tags.
+    public static let currentVersion = 5
 
     /// The oldest version that can open this. An older app leaves it in its inbox until it's updated.
     public internal(set) var version = 1
@@ -67,14 +67,17 @@ public struct Parcel: Codable, Sendable, Equatable, Identifiable {
     public var settings: SharedSettings?
     /// Nil in parcels from before there were any.
     public private(set) var wishes: [Wish]?
+    public private(set) var tags: [TagChanges]?
 
-    /// - Parameter cloud: iCloud IDs by local ID, for photos and albums. Readings without one are left out.
-    public init(device: String, readings: [SavedReading], decisions: [Decision], wishes: [Wish] = [], cloud: [String: String]) {
+    /// - Parameter cloud: iCloud IDs by local ID, for photos and albums. Readings and tags without one are left out.
+    public init(device: String, readings: [SavedReading], decisions: [Decision], wishes: [Wish] = [], tags: [TagChanges] = [], cloud: [String: String]) {
         self.device = device
         if !wishes.isEmpty { self.wishes = wishes }
-        if !wishes.isEmpty || decisions.contains(where: { $0.kind == .described }) { version = 2 }
-        if wishes.contains(where: { $0.build != nil }) { version = 3 }
+        if decisions.contains(where: { $0.kind == .described }) { version = 2 }
         if decisions.contains(where: { $0.kind == .extras }) { version = 4 }
+        if !tags.isEmpty { version = 5 }
+        version = max(version, wishes.map(\.version).max() ?? 1)
+        if !tags.isEmpty { self.tags = tags.compactMap { $0.moved(to: cloud[$0.id]) } }
         self.readings = readings.compactMap { reading in
             guard let id = cloud[reading.id] else { return nil }
             var reading = reading
@@ -93,7 +96,7 @@ public struct Parcel: Codable, Sendable, Equatable, Identifiable {
 
     /// Every iCloud ID in here, for looking up in one go.
     public var ids: Set<String> {
-        Set(readings.map(\.id)).union(decisions.flatMap { $0.offered + $0.added + [$0.album].compactMap(\.self) })
+        Set(readings.map(\.id) + (tags ?? []).map(\.id)).union(decisions.flatMap { $0.offered + $0.added + [$0.album].compactMap(\.self) })
     }
 
     public struct Opened: Sendable, Equatable {
@@ -101,6 +104,7 @@ public struct Parcel: Codable, Sendable, Equatable, Identifiable {
         public var decisions: [Decision] = []
         public var settings: SharedSettings?
         public var wishes: [Wish] = []
+        public var tags: [TagChanges] = []
         /// What mentions photos or albums that haven't reached this device yet. Open it again later.
         public var leftover: Parcel?
     }
@@ -113,6 +117,7 @@ public struct Parcel: Codable, Sendable, Equatable, Identifiable {
         rest.decisions = []
         rest.settings = nil
         rest.wishes = nil
+        rest.tags = nil
         opened.settings = settings
         opened.wishes = wishes ?? []
         for reading in readings {
@@ -125,6 +130,9 @@ public struct Parcel: Codable, Sendable, Equatable, Identifiable {
                 reading.id = id
                 return reading
             }
+        }
+        for changes in tags ?? [] {
+            if let ids = local[changes.id], !ids.isEmpty { opened.tags += ids.compactMap { changes.moved(to: $0) } } else { rest.tags = (rest.tags ?? []) + [changes] }
         }
         for decision in decisions {
             // Used even when incomplete, so a trip approved elsewhere isn't suggested here while photos arrive.
@@ -139,7 +147,30 @@ public struct Parcel: Codable, Sendable, Equatable, Identifiable {
             let isWaiting = (decision.offered + decision.added).contains { local[$0] == nil } || (decision.state == .approved && here.album == nil)
             if isWaiting, decision.state != .undone { rest.decisions.append(decision) }
         }
-        if !rest.readings.isEmpty || !rest.decisions.isEmpty { opened.leftover = rest }
+        if !rest.readings.isEmpty || !rest.decisions.isEmpty || rest.tags != nil { opened.leftover = rest }
         return opened
+    }
+}
+
+extension TagChanges {
+    /// The same changes, for the same photo by another ID. Nil without one.
+    func moved(to id: String?) -> TagChanges? {
+        guard let id else { return nil }
+        var moved = self
+        moved.id = id
+        return moved
+    }
+}
+
+extension Wish {
+    /// The oldest parcel that can hold it. An app from before a kind of rule was there can't open it.
+    public var version: Int {
+        rules.reduce(build == nil ? 2 : 3) { version, rule in
+            switch rule {
+            case .tagged: 5
+            case .withoutPerson, .outside: max(3, version)
+            case .shows, .without, .person, .place, .time: version
+            }
+        }
     }
 }

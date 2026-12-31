@@ -10,6 +10,11 @@ public struct Photo: Identifiable, Sendable, Equatable {
     public var isScreenshot: Bool
     /// Nil until the photo has been read.
     public var reading: PhotoReading?
+    /// What its owner tagged it with, and what they said isn't in it.
+    public internal(set) var ownTags: [String] = []
+    var removedTags: [String] = []
+    /// All there is to go on is the owner's own tags, so nobody can say what isn't in it.
+    var isUnread = false
 
     public init(id: String, date: Date, spot: Spot? = nil, place: Place? = nil, isScreenshot: Bool = false, reading: PhotoReading? = nil) {
         self.id = id

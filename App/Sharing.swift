@@ -84,43 +84,48 @@ final class SharingModel {
 
     // MARK: Sending
 
-    func send(readings: [String: SavedReading], decisions: [Decision], wishes: [Wish], settings: SharedSettings) async {
+    func send(readings: [String: SavedReading], decisions: [Decision], wishes: [Wish], tags: [String: TagChanges], settings: SharedSettings) async {
         guard isOn, posting == nil else { return }
-        let task = Task { await post(readings: readings, decisions: decisions, wishes: wishes, settings: settings) }
+        let task = Task { await post(readings: readings, decisions: decisions, wishes: wishes, tags: tags, settings: settings) }
         posting = task
         await task.value
         posting = nil
     }
 
-    private func post(readings: [String: SavedReading], decisions: [Decision], wishes: [Wish], settings: SharedSettings) async {
+    private func post(readings: [String: SavedReading], decisions: [Decision], wishes: [Wish], tags: [String: TagChanges], settings: SharedSettings) async {
         guard let courier else { return }
         // Before there's anything new to send, because taking back may be all there is to do.
         await courier.sendWaiting()
         let unsent = await mailbox.unsent(readings: readings, decisions: decisions)
         let newSettings = await mailbox.isUnsent(settings) ? settings : nil
-        let newWishes = await mailbox.unsent(wishes)
-        guard !unsent.readings.isEmpty || !unsent.decisions.isEmpty || !newWishes.isEmpty || newSettings != nil else { return }
-        let ids = Set(unsent.readings.map(\.id)).union(unsent.decisions.flatMap { $0.offered.union($0.added).union([$0.album].compactMap(\.self)) })
+        let newWishes = await mailbox.unsent(wishes), newTags = await mailbox.unsent(tags)
+        guard !unsent.readings.isEmpty || !unsent.decisions.isEmpty || !newWishes.isEmpty || !newTags.isEmpty || newSettings != nil else { return }
+        let ids = Set(unsent.readings.map(\.id) + newTags.map(\.id)).union(unsent.decisions.flatMap { $0.offered.union($0.added).union([$0.album].compactMap(\.self)) })
         let cloud = await Task.detached(priority: .utility) { PhotoLibrary.cloudIDs(for: Array(ids)) }.value
         // That can take a while, and sharing may have been turned off meanwhile.
         guard isOn else { return }
 
         // Anything iCloud can't name yet waits for next time.
         let decided = unsent.decisions.filter { $0.album == nil || cloud[$0.album!] != nil }
-        let read = unsent.readings.filter { cloud[$0.id] != nil }
+        let read = unsent.readings.filter { cloud[$0.id] != nil }, tagged = newTags.filter { cloud[$0.id] != nil }
         do {
-            // A device with an older version of the app can't open what's about described albums or rules, so each goes separately.
+            // A device with an older version of the app can't open what's about described albums, rules or tags, so each goes separately.
             let described = decided.filter { $0.kind == .described }, others = decided.filter { $0.kind != .described }
             if !others.isEmpty || newSettings != nil {
                 var parcel = Parcel(device: device, readings: [], decisions: others, cloud: cloud)
                 parcel.settings = newSettings
                 try await mailbox.post(parcel, readings: [])
             }
-            let words = newWishes.filter { $0.build == nil }, rules = newWishes.filter { $0.build != nil }
+            var kinds = Dictionary(grouping: newWishes, by: \.version)
+            let words = kinds.removeValue(forKey: 2) ?? []
             if !described.isEmpty || !words.isEmpty {
                 try await mailbox.post(Parcel(device: device, readings: [], decisions: described, wishes: words, cloud: cloud), readings: [])
             }
-            if !rules.isEmpty { try await mailbox.post(Parcel(device: device, readings: [], decisions: [], wishes: rules, cloud: cloud), readings: []) }
+            for rules in kinds.values { try await mailbox.post(Parcel(device: device, readings: [], decisions: [], wishes: rules, cloud: cloud), readings: []) }
+            for start in stride(from: 0, to: tagged.count, by: 200) where isOn {
+                let some = Array(tagged[start..<min(start + 200, tagged.count)])
+                try await mailbox.post(Parcel(device: device, readings: [], decisions: [], tags: some, cloud: cloud), readings: [], tags: some)
+            }
             for start in stride(from: 0, to: read.count, by: 100) where isOn {
                 let some = Array(read[start..<min(start + 100, read.count)])
                 try await mailbox.post(Parcel(device: device, readings: some, decisions: [], cloud: cloud), readings: some.map(\.id))

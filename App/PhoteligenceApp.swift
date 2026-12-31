@@ -29,6 +29,7 @@ struct PhoteligenceApp: App {
         #endif
         .commands {
             CommandGroup(replacing: .newItem) { NewAlbumButton() }
+            CommandGroup(after: .pasteboard) { SearchButton() }
             CommandGroup(replacing: .help) { Link("Photeligence Help", destination: Site.help) }
             #if os(macOS)
             CommandGroup(replacing: .appInfo) { AboutButton() }
@@ -106,6 +107,11 @@ private struct NewAlbumButton: View {
         Button("New Window") { openWindow(id: "main") }.keyboardShortcut("n", modifiers: [.command, .option])
         #endif
     }
+}
+
+private struct SearchButton: View {
+    @FocusedValue(Viewer.self) private var viewer
+    var body: some View { Button("Search Photos") { viewer?.find() }.keyboardShortcut("f").disabled(viewer == nil) }
 }
 
 #if os(macOS)

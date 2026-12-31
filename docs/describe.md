@@ -26,6 +26,8 @@ Type what you're after, like “beach days with the dog”. The app shows what i
 | last summer, since 2019, the 90s, March to May | Dates. South of the equator, summer starts in December |
 | last Christmas | Photos that look like it, from around then |
 | snow, not skiing | Snow, with the skiing left out |
+| the beach without Sam, summer but not in Maine | People and places can be left out too |
+| Biscuit at the beach | Photos [you've tagged](tags.md) Biscuit |
 | cats or dogs | Either will do |
 
 It uses only words you typed. If it can't use one, it says so rather than guessing.

@@ -2,27 +2,28 @@
 import Albums
 import SwiftUI
 
-/// The iPhone: three tabs, with what's going on in a strip above them.
+/// The iPhone: three tabs and a search, with what's going on in a strip above them.
 struct PhoneTabs: View {
-    enum Place: Hashable { case proposals, people, photos }
+    enum Place: Hashable { case proposals, people, photos, search }
 
     /// Somewhere to go inside a tab.
     enum Stop: Hashable {
         case proposal(String, from: Proposal.Kind?)
         case album(String)
         case duplicates
+        case photo(Viewer.Look)
     }
 
     private enum Sheet: Identifiable {
         case settings
         case naming([String])
-        case describing(Wish?)
+        case describing(Describer.Request)
 
         var id: String {
             switch self {
             case .settings: "settings"
             case .naming(let people): "naming \(people.first ?? "")"
-            case .describing(let wish): "describing \(wish?.id ?? "")"
+            case .describing(let request): "describing \(request.id)"
             }
         }
     }
@@ -32,6 +33,7 @@ struct PhoneTabs: View {
     @State private var stops: [Place: [Stop]] = [:]
     @State private var sheet: Sheet?
     @State private var describe = Describer()
+    @State private var viewer = Viewer()
     @Namespace private var zoom
     @Environment(\.verticalSizeClass) private var height
 
@@ -50,6 +52,9 @@ struct PhoneTabs: View {
             Tab("In Photos", systemImage: "photo", value: Place.photos) {
                 stack(.photos, "In Photos") { PhoneAlbums(show: { go(.album($0)) }) { sheet = .settings } }
             }
+            Tab("Search", systemImage: "magnifyingglass", value: Place.search, role: .search) {
+                stack(.search, "Search") { SearchPage(margin: 20, smallest: 110) { sheet = .settings } }
+            }
         }
         // Rose means "tap this". The tab that's open is where you already are.
         .tint(.ink)
@@ -63,7 +68,7 @@ struct PhoneTabs: View {
                 switch sheet {
                 case .settings: SettingsView(isSheet: true)
                 case .naming(let people): NamingSheet(line: people)
-                case .describing(let wish): NewAlbum(wish: wish, isSheet: true, done: show) { self.sheet = nil }
+                case .describing(let request): NewAlbum(wish: request.wish, start: request, isSheet: true, done: show) { self.sheet = nil }
                 }
             }
             .tint(.rose)
@@ -71,9 +76,16 @@ struct PhoneTabs: View {
             .problemAlert()
         }
         .onChange(of: sheet == nil, initial: true) { _, isClosed in library.isCovered = !isClosed }
-        .onChange(of: describe.request) { if let request = describe.request { sheet = .describing(request.wish) } }
+        .onChange(of: describe.request) { if let request = describe.request { sheet = .describing(request) } }
+        .onChange(of: viewer.look) { if let look = viewer.look { go(.photo(look)) } }
+        .onChange(of: viewer.search) {
+            stops[.search] = []
+            place = .search
+        }
         .environment(describe)
+        .environment(viewer)
         .focusedSceneValue(describe)
+        .focusedSceneValue(viewer)
     }
 
     private func stack(_ place: Place, _ title: String, @ViewBuilder content: () -> some View) -> some View {
@@ -87,6 +99,7 @@ struct PhoneTabs: View {
                         switch stop {
                         case .proposal(let id, let kind): PhoneProposal(id: id, kind: kind, zoom: place == .proposals ? zoom : nil)
                         case .duplicates: DuplicatesView(margin: 20, smallest: 140)
+                        case .photo(let look): PhonePhoto(photo: look.photo, line: look.line)
                         case .album(let id): AlbumInPhotos(id: id, open: { go(.proposal($0, from: .person)) }, margin: 20, smallest: 110)
                         }
                     }
@@ -116,6 +129,27 @@ struct PhoneTabs: View {
         let people = library.strangers.map(\.id)
         guard let first = people.firstIndex(of: id) else { return }
         sheet = .naming(Array(people[first...] + people[..<first]))
+    }
+}
+
+/// One photo, with the ones beside it a swipe or a tap away.
+private struct PhonePhoto: View {
+    @State var photo: String
+    var line: [String]
+    @State private var isWriting = false
+
+    var body: some View {
+        PhotoPage(photo: $photo, line: line, margin: 20, isWriting: $isWriting)
+            .toolbar {
+                if line.count > 1, let index = line.firstIndex(of: photo) {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button("Previous photo", systemImage: "chevron.left") { photo = line[index - 1] }.disabled(index == 0)
+                        Text("\(index + 1) of \(line.count)").font(.count).foregroundStyle(Color.inkSoft).fixedSize()
+                        Button("Next photo", systemImage: "chevron.right") { photo = line[index + 1] }.disabled(index == line.count - 1)
+                    }
+                }
+            }
+            .tint(.ink)
     }
 }
 

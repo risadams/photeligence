@@ -16,7 +16,7 @@ For when words won't pin it down. You fill in rows instead of writing a sentence
 | Who | People [you've named](naming.md) | You choose: both, or either |
 | Where | Towns, parks, states, countries | Either |
 | When | Years, dates, or months | Either |
-| What | Anything it's seen in your photos | You choose: both, or either |
+| What | Anything it's seen in your photos, and [tags of your own](tags.md) | You choose: both, or either |
 | Leave out | People, places or things | Both are left out |
 
 A rule needs at least one row besides **Leave out**. “Everything except the dog” isn't an album, it's a library with a grudge.

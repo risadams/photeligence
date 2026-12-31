@@ -50,6 +50,19 @@ private func find(_ words: String, _ photos: [Photo], people: [String: Set<Strin
     #expect(labels("zebras") == ["zebras"])
 }
 
+@Test func leavesOutNamesAndPlacesToo() {
+    #expect(reading("beach without June").rules == [.withoutPerson("June"), .shows("beach")])
+    #expect(reading("June but not Sam Lee").rules == [.person("June"), .withoutPerson("Sam Lee")])
+    #expect(reading("beach without June and Sam Lee").rules == [.withoutPerson("June"), .withoutPerson("Sam Lee"), .shows("beach")])
+    #expect(reading("beach photos not in Maine").rules == [.outside("Maine"), .shows("beach")])
+    #expect(reading("dogs, except in Maine or Japan").rules == [.outside("Maine"), .outside("Japan"), .shows("dogs")])
+    #expect(reading("dogs without people in Maine").rules == [.place("Maine"), .shows("dogs"), .without("people")])
+    #expect(reading("beach without June in Maine").rules == [.withoutPerson("June"), .place("Maine"), .shows("beach")])
+    #expect(reading("photos of June with no dog").rules == [.person("June"), .without("dog")])
+    #expect(reading("beach without Theo").rules == [.shows("beach"), .withoutPerson("Theo")])
+    #expect(reading("beach, not in 2024").rules == [.shows("beach")] && reading("beach, not in 2024").unused == ["not 2024"])
+}
+
 @Test func neverAddsWhatWasNotWritten() {
     #expect(reading("").rules.isEmpty)
     #expect(labels("coffee") == ["coffee"])

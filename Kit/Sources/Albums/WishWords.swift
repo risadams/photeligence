@@ -1,4 +1,5 @@
 import Foundation
+import PhotoReading
 
 /// What counts as what. The built-in model was asked for this first, and called a kitten a kind of dog: on 480 photos,
 /// 70% of what it found that way was right, against 91% with a fixed list.
@@ -6,6 +7,14 @@ import Foundation
 /// Each line starts with words that mean the same, then kinds of it. A kind can have a line of its own, so asking
 /// for animals finds puppies, and asking for puppies doesn't find animals.
 enum WishWords {
+    /// The way a word on the list is written. It has them all in lowercase.
+    static func label(_ word: String) -> String {
+        switch word {
+        case "christmas", "halloween", "easter", "thanksgiving": word.capitalized
+        default: word
+        }
+    }
+
     private static let list = """
         animal, creature: pet, farm animal, wild animal, bird, fish, insect
         wild animal, wildlife: bird, elephant, giraffe, zebra, lion, tiger, bear, monkey, deer, fox, wolf, squirrel, rabbit, kangaroo, camel, hippo, rhino, turtle, tortoise, frog, snake, lizard, dolphin, whale, seal, shark, crab
@@ -255,8 +264,8 @@ enum WishWords {
         black and white, monochrome
         """
 
-    /// Everything to look for, by the word someone might use.
-    private static let kinds: [String: [String]] = {
+    /// Everything to look for, by the word someone might use, and the words that mean the same as each.
+    private static let (kinds, same): ([String: [String]], [String: Set<String>]) = {
         var lines: [(same: [String], kinds: [String])] = []
         for line in list.split(separator: "\n") {
             let halves = line.split(separator: ":", maxSplits: 1).map { $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }
@@ -275,8 +284,42 @@ enum WishWords {
         }
         // What's only ever listed as a kind is known too, so "hot dogs" isn't taken for dogs.
         for word in lines.flatMap(\.kinds) where kinds[word] == nil { kinds[word] = [word] }
-        return kinds
+        return (kinds, line.mapValues { Set(lines[$0].same) })
     }()
+
+    /// What people do, on a line with what they do it with. Nobody eating doesn't mean there's no food.
+    private static let apart: Set<String> = ["eating", "boating", "reading", "fishing"]
+
+    /// Whether two words mean the same thing: hiking and trekking, but not hiking and trail.
+    static func isSame(_ one: String, _ other: String) -> Bool {
+        let (a, b) = (forms(one), forms(other))
+        if !a.isDisjoint(with: b) { return true }
+        guard apart.isDisjoint(with: a), apart.isDisjoint(with: b) else { return false }
+        return a.contains { same[$0]?.isDisjoint(with: b) == false }
+    }
+
+    /// For these, the list has what gives them away and not only kinds of them. A balloon is still there when it wasn't a party.
+    static let fixed = Set(Activity.allCases.map(\.rawValue) + PlaceKind.allCases.map(\.rawValue) + Occasion.allCases.map(\.rawValue))
+
+    /// A sentence without the words for what the owner says isn't in the photo. With no dog, there's no puppy either.
+    /// Nil when it doesn't have any of them.
+    static func taking(_ names: [String], outOf sentence: String) -> String? {
+        guard !names.isEmpty else { return nil }
+        let words = split(sentence), known = words.map(forms)
+        var gone = Set<Int>()
+        for name in names {
+            let plain = split(name).joined(separator: " ")
+            var phrases: Set<String> = [plain]
+            if forms(plain).isDisjoint(with: apart) { for form in forms(plain) { phrases.formUnion(same[form] ?? []) } }
+            if !fixed.contains(plain) { phrases.formUnion(kinds(of: plain) ?? []) }
+            for phrase in phrases {
+                let parts = split(phrase).map(forms)
+                guard !parts.isEmpty, parts.count <= words.count else { continue }
+                for start in 0...words.count - parts.count where parts.indices.allSatisfy({ !parts[$0].isDisjoint(with: known[start + $0]) }) { gone.formUnion(start..<start + parts.count) }
+            }
+        }
+        return gone.isEmpty ? nil : words.indices.filter { !gone.contains($0) }.map { words[$0] }.joined(separator: " ")
+    }
 
     /// The reader often writes "a person" where someone else would say a man or a child.
     static func isSomeone(_ word: String) -> Bool { !forms(word).isDisjoint(with: someone) }

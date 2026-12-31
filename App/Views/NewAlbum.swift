@@ -4,14 +4,21 @@ import SwiftUI
 /// Asks for the page where an album is described or built, from wherever in the window that's wanted. One per window.
 @MainActor @Observable
 final class Describer {
-    struct Request: Equatable {
+    struct Request: Equatable, Identifiable {
         /// The one to change. Nil for a new one.
         var wish: Wish?
-        var id = UUID()
+        /// What a new one starts with: words, or a rule.
+        var words = ""
+        var draft: RuleDraft?
+        let id = UUID()
+
+        var isBlank: Bool { wish == nil && words.isEmpty && draft == nil }
     }
     private(set) var request: Request?
 
     func callAsFunction(_ wish: Wish? = nil) { request = Request(wish: wish) }
+    func callAsFunction(words: String) { request = Request(words: words) }
+    func callAsFunction(rule: RuleDraft) { request = Request(draft: rule) }
 }
 
 /// Where an album is described, or built as a rule. What was understood, and the photos that fit, turn up as it changes.
@@ -57,12 +64,13 @@ struct NewAlbum: View {
     @State private var isSaving = false
     @FocusState private var isWriting: Bool
 
-    init(wish: Wish?, isSheet: Bool = false, done: @escaping (String?) -> Void, cancel: @escaping () -> Void) {
+    /// - Parameter start: What a new one starts with.
+    init(wish: Wish?, start: Describer.Request? = nil, isSheet: Bool = false, done: @escaping (String?) -> Void, cancel: @escaping () -> Void) {
         self.wish = wish
         self.isSheet = isSheet
         self.done = done
         self.cancel = cancel
-        _question = State(initialValue: Question(words: wish?.words ?? "", removed: [], isEither: wish?.isEither ?? false, draft: wish.flatMap { $0.build == nil ? nil : RuleDraft($0) }, round: 0))
+        _question = State(initialValue: Question(words: wish?.words ?? start?.words ?? "", removed: [], isEither: wish?.isEither ?? false, draft: wish.flatMap { $0.build == nil ? nil : RuleDraft($0) } ?? start?.draft, round: 0))
     }
 
     var body: some View {
@@ -267,23 +275,9 @@ struct NewAlbum: View {
 
     /// Whatever couldn't be used, and why.
     private var notes: [String] {
-        func quoted(_ words: [String], _ type: ListFormatStyle<StringStyle, [String]>.ListType) -> String {
-            words.map { "“\($0)”" }.formatted(.list(type: type).locale(Locale(identifier: "en_US")))
-        }
         if let draft = question.draft { return ruleNotes(draft) }
         guard hasWords else { return [] }
-        var notes: [String] = []
-        if !answer.unused.isEmpty { notes.append("I left out \(quoted(answer.unused, .and)). I can't judge \(answer.unused.count == 1 ? "that" : "those") from a photo.") }
-        for name in answer.unknown {
-            notes.append(WishDesk.isSelf(name)
-                ? "I don't know which face is yours. Name yourself under People, then use that name here."
-                : WishReading.isRelation(name)
-                ? "I can't tell who “\(name)” is. Use the name you gave them under People."
-                : name.contains(" ")
-                ? "I don't know “\(name)”. If that's a person, name them under People first. If it's a place, try the nearest town."
-                : "I don't know \(name) yet. Name them under People first. If \(name) is a pet, say what kind, like “our dog”.")
-        }
-        for name in answer.shared { notes.append("You know more than one \(name). Use the whole name.") }
+        var notes = answer.wordNotes + answer.leftOutNotes(library)
         if answer.rules.isEmpty, answer.removed.isEmpty, answer.unused.isEmpty, desk != nil { notes.append("There's nothing in that I can look for yet.") }
         return notes
     }
@@ -292,16 +286,7 @@ struct NewAlbum: View {
         var notes: [String] = []
         if wasMixed, !draft.people.isEmpty, !draft.things.isEmpty { notes.append("A rule keeps who and what apart, so each photo needs someone and something from your lists.") }
         for name in answer.unknown { notes.append("I can't find any photos of \(name). Give someone that name under People, or take it off.") }
-        let (places, people) = (draft.rules.compactMap { if case .outside(let name) = $0 { name } else { nil } }, draft.rules.contains { if case .withoutPerson = $0 { true } else { false } })
-        if answer.found.unplaced > 0, !places.isEmpty {
-            let isOne = answer.found.unplaced == 1
-            notes.append("\(answer.found.unplaced.formatted()) more would fit, but \(isOne ? "has" : "have") no location saved, so \(isOne ? "it" : "they") might be from \(places.formatted(.list(type: .or).locale(Locale(identifier: "en_US")))). I've left \(isOne ? "it" : "them") out.")
-        }
-        if people, !library.faces.isOn {
-            notes.append("Face matching is off, so I can't tell who's in newer photos. I've left those out.")
-        } else if people, library.facesDone < library.total {
-            notes.append("I've looked for faces in \(library.facesDone.formatted()) of \(library.total.formatted()) photos. The rest are left out until I have.")
-        }
+        notes += answer.leftOutNotes(library)
         if !draft.rules.isEmpty, !draft.isEnough { notes.append("Add who, where, when or what first. Leaving things out comes after that.") }
         return notes
     }
@@ -427,7 +412,7 @@ extension Wish.Rule {
         case .person: .moss
         case .place: .teal
         case .time: .plum
-        case .shows: .ochre
+        case .shows, .tagged: .ochre
         case .without, .withoutPerson, .outside: .inkMute
         }
     }
@@ -497,6 +482,8 @@ struct AskedFor: View {
 /// One after another, and on to the next line when there's no more room.
 struct Flow: Layout {
     var spacing: CGFloat
+    /// Between the lines, if that's different.
+    var lines: CGFloat?
     /// The least a line can be high.
     var shortest: CGFloat = 0
 
@@ -519,7 +506,7 @@ struct Flow: Layout {
             if size.width > width { size = view.sizeThatFits(.init(width: width, height: nil)) }
             if next.x > 0, next.x + size.width > width {
                 finish()
-                next = CGPoint(x: 0, y: next.y + tallest + spacing)
+                next = CGPoint(x: 0, y: next.y + tallest + (lines ?? spacing))
                 (tallest, line) = (shortest, spots.count)
             }
             spots.append(CGRect(origin: next, size: size))

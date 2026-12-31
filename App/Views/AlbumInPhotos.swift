@@ -8,6 +8,7 @@ struct AlbumInPhotos: View {
     var margin: CGFloat = 40
     var smallest: CGFloat = 150
     @Environment(LibraryModel.self) private var library
+    @Environment(Viewer.self) private var viewer
     @State private var photos: [String] = []
 
     var body: some View {
@@ -24,7 +25,12 @@ struct AlbumInPhotos: View {
                         Button("\(more.sure.count.formatted()) new to look over") { open(more.id) }.buttonStyle(.quiet)
                     }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: smallest, maximum: 240), spacing: 6)], spacing: 6) {
-                        ForEach(photos, id: \.self) { AssetImage(id: $0, points: 240).aspectRatio(4 / 3, contentMode: .fit).clipShape(.rect(cornerRadius: 6)) }
+                        ForEach(photos, id: \.self) { photo in
+                            Button { viewer.open(photo, among: photos) } label: { AssetImage(id: photo, points: 240).aspectRatio(4 / 3, contentMode: .fit).clipShape(.rect(cornerRadius: 6)).contentShape(.rect) }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(library.taken[photo].map { "Photo from \($0.formatted(date: .long, time: .shortened))" } ?? "Photo")
+                                .accessibilityIdentifier("album photo")
+                        }
                     }
                 } else {
                     Text("This album isn't in Photos any more.").foregroundStyle(Color.inkMute)
