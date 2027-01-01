@@ -23,6 +23,9 @@ final class Viewer {
     private(set) var look: Look?
     private(set) var search: Search?
 
+    /// Photos are being picked, and the bar for that needs the room at the bottom of a phone.
+    var isPicking = false
+
     func open(_ photo: String, among line: [String]) { look = Look(photo: photo, line: line.contains(photo) ? line : [photo]) }
     func find(_ search: WishDesk.Search? = nil) { self.search = Search(search: search) }
 }
@@ -139,21 +142,16 @@ private struct PhotoWords: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Tags").font(.heading).accessibilityAddTraits(.isHeader)
                 if tags.tags.isEmpty { Text("None yet.").foregroundStyle(Color.inkMute) } else {
-                    Flow(spacing: 8) { ForEach(tags.tags) { tag in chip(tag) } }
-                }
-                field.padding(.top, 4)
-                let offered = own.filter { name in !tags.has(name) && (typed.isEmpty || name.localizedStandardContains(typed.trimmingCharacters(in: .whitespaces))) }.prefix(6)
-                if !offered.isEmpty {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("Yours from before").font(.small).foregroundStyle(Color.inkMute)
-                        Flow(spacing: 14, lines: 0) {
-                            ForEach(offered, id: \.self) { name in
-                                Button { add(name) } label: { HStack(spacing: 5) { Image(systemName: "plus").font(.system(size: 10, weight: .semibold)); Text(name) } }
-                                    .buttonStyle(.quiet).accessibilityLabel("Add \(name)").accessibilityIdentifier("own tag")
-                            }
+                    Flow(spacing: 8) {
+                        ForEach(tags.tags) { tag in
+                            TagChip(tag: tag, hint: "Finds the others") { viewer.find(tag.isOwn ? .tag(tag.name) : .words(tag.label)) } takeOff: { library.setTag(tag.name, isIn: false, on: photo) }
                         }
                     }
                 }
+                TagEntry(typed: $typed, isFocused: $isFocused, own: own.filter { !tags.has($0) }) { names in
+                    for name in names { library.setTag(name, isIn: true, on: photo) }
+                }
+                .padding(.top, 4)
             }
             if !tags.takenOff.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
@@ -172,54 +170,9 @@ private struct PhotoWords: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .task(id: library.tagRound) { own = library.ownTags }
+        .task(id: library.tagRound) { own = await library.ownTags() }
         .task { people = library.people(in: photo) }
         .onChange(of: isFocused) { isWriting = isFocused }
         .onDisappear { if isFocused { isWriting = false } }
-    }
-
-    private var field: some View {
-        HStack(spacing: 12) {
-            TextField("Add a tag", text: $typed, prompt: Text("Add a tag").foregroundStyle(Color.inkMute))
-                .textFieldStyle(.plain).labelsHidden().focused($isFocused).submitLabel(.done).onSubmit { add(typed) }
-                #if os(iOS)
-                // A capital makes it a name, so that's up to whoever's typing.
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                #endif
-                .accessibilityIdentifier("new tag")
-            if !TagChanges.read(typed).isEmpty { Button("Add") { add(typed) }.buttonStyle(.quiet).accessibilityIdentifier("add tag") }
-        }
-        .frame(minHeight: 44)
-        .overlay(alignment: .bottom) { Color.inkMute.frame(height: 1) }
-    }
-
-    private func add(_ text: String) {
-        let names = TagChanges.read(text)
-        for name in names { library.setTag(name, isIn: true, on: photo) }
-        typed = ""
-        // For the next one. Nothing typed means they're done.
-        if !names.isEmpty, isFocused { Task { isFocused = true } }
-    }
-
-    private func chip(_ tag: PhotoTags.Tag) -> some View {
-        HStack(spacing: 4) {
-            Button { viewer.find(tag.isOwn ? .tag(tag.name) : .words(tag.label)) } label: {
-                HStack(spacing: 7) {
-                    if tag.isOwn { Image(systemName: "pencil").font(.system(size: 11)).foregroundStyle(Color.inkMute) }
-                    Text(tag.label).font(.small).multilineTextAlignment(.leading)
-                }
-                .frame(minHeight: 44).contentShape(.rect)
-            }
-            .buttonStyle(.plain).accessibilityLabel(tag.label).accessibilityHint("Finds the others").accessibilityIdentifier("tag")
-            Button("Take off", systemImage: "xmark") { library.setTag(tag.name, isIn: false, on: photo) }
-                .labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.rose)
-                .frame(width: 32, height: 44).contentShape(.rect)
-                .accessibilityLabel("Take off \(tag.label)").accessibilityIdentifier("take off")
-        }
-        .padding(.leading, 14)
-        .padding(.vertical, -3)
-        .background(Color.paperWarm, in: .capsule)
-        .overlay { Capsule().strokeBorder(Color.paperEdge, lineWidth: 1) }
-        .accessibilityElement(children: .contain)
     }
 }

@@ -124,7 +124,7 @@ final class LibraryModel {
     private var scanRound = 0
     private var suggestRound = 0
     /// Goes up when everything is deleted, so work already under way can't bring any of it back.
-    private var round = 0
+    private(set) var round = 0
     private var isOpening = false
     private var opensAgain = false
 
@@ -623,15 +623,24 @@ final class LibraryModel {
     }
 
     /// The owner's own tags, the ones they used last first.
-    var ownTags: [String] {
-        var latest: [String: (name: String, date: Date)] = [:]
-        for (photo, changes) in tagChanges {
-            for tag in tags(on: photo).tags where tag.isOwn {
-                let date = changes.dates[tag.id] ?? .distantPast
-                if latest[tag.id].map({ $0.date < date }) ?? true { latest[tag.id] = (tag.name, date) }
+    func ownTags() async -> [String] {
+        let (readings, tagChanges) = (readings, tagChanges)
+        return await Task.detached(priority: .userInitiated) {
+            var latest: [String: (name: String, date: Date)] = [:]
+            for (photo, changes) in tagChanges {
+                for tag in PhotoTags(readings[photo]?.reading, changes).tags where tag.isOwn {
+                    let date = changes.dates[tag.id] ?? .distantPast
+                    if latest[tag.id].map({ $0.date < date }) ?? true { latest[tag.id] = (tag.name, date) }
+                }
             }
-        }
-        return latest.values.sorted { $0.date > $1.date }.map(\.name)
+            return latest.values.sorted { $0.date > $1.date }.map(\.name)
+        }.value
+    }
+
+    /// The tags on all of these, and on some of them.
+    func tags(onAnyOf photos: [String]) async -> ManyTags {
+        let (readings, tagChanges) = (readings, tagChanges)
+        return await Task.detached(priority: .userInitiated) { ManyTags(photos.map { PhotoTags(readings[$0]?.reading, tagChanges[$0]) }) }.value
     }
 
     /// Kept in the app. Photos never hears about it.
@@ -648,8 +657,26 @@ final class LibraryModel {
         keep(changes)
     }
 
-    private func keep(_ changes: TagChanges) {
-        tagChanges[changes.id] = changes
+    /// The same for a lot of photos at once. What comes back can undo it. Nil if everything was deleted in the meantime.
+    func setTags(_ names: [String], isIn: Bool, on photos: [String]) async -> TagStep? {
+        let (readings, tagChanges, started) = (readings, tagChanges, round)
+        let step = await Task.detached(priority: .userInitiated) { TagStep(names, isIn: isIn, on: photos, readings: readings, changes: tagChanges) }.value
+        guard round == started else { return nil }
+        if step.count > 0 { keep(Array(step.after.values)) }
+        return step
+    }
+
+    func undo(_ step: TagStep) async {
+        let (tagChanges, started) = (tagChanges, round)
+        let undone = await Task.detached(priority: .userInitiated) { step.undone(in: tagChanges) }.value
+        if round == started { keep(undone) }
+    }
+
+    private func keep(_ changes: TagChanges) { keep([changes]) }
+
+    private func keep(_ changes: [TagChanges]) {
+        // Something newer may have come from another device while these were being worked out.
+        tagChanges = TagChanges.merge(changes, into: tagChanges)
         saveTags()
         // They come several at a time, and going through a big library takes a moment.
         tagTask?.cancel()

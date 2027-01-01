@@ -29,6 +29,26 @@ This is how the app learns names it can't see: Biscuit, Grandma's house, the goo
 
 You can tag a photo that hasn't been read yet.
 
+## Tag a lot *at once*
+
+Biscuit is in a lot of photos. You don't have to do them one by one.
+
+1. Search for something close, like “dogs”, or open an album under **In Photos**.
+2. Choose **Select**, then tap the photos you want. **Select all** is at the bottom.
+3. Choose **Tag 12 photos**, or however many you picked, and type.
+
+![Three photos of the same dog picked in a search, with a button to tag all three](img/picking.webp)
+*Same dog, three photos, one tag*
+
+The tags those photos already have are listed there too:
+
+- **On all of them:** tap the × to take one off every photo.
+- **On some of them:** the number says how many have it. Tap the tag to put it on the rest, or the × to take it off the ones that have it.
+
+If that wasn't what you meant, **Undo** takes back the last thing you did, then the one before. It's there until you choose **Done**, search for something else or start selecting again.
+
+You can also start by holding a photo and choosing **Select**. While you're selecting, holding one lets you look closer. On a Mac, ⌘-click picks a photo and ⇧-click picks everything up to it.
+
 ## *Search*
 
 On iPhone, it's the **Search** tab. On iPad and Mac, it's **Search** in the sidebar, or ⌘F.

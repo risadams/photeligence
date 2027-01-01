@@ -274,6 +274,125 @@ private func mailbox() -> Mailbox { Mailbox(folder: .temporaryDirectory.appendin
     print("100,000 photos searched in \(time)")
 }
 
+// MARK: A lot of them at once
+
+private func saved(_ all: [String: PhotoReading]) -> [String: SavedReading] { all.reduce(into: [:]) { $0[$1.key] = SavedReading(id: $1.key, reading: $1.value) } }
+
+@Test func countsWhoHasWhat() {
+    let many = ManyTags([
+        PhotoTags(read("", [], .beach, .none, ["dog"]), changes(on: ["Biscuit"])),
+        PhotoTags(read("", [], .beach, .none, ["dogs", "towel"]), changes(on: ["Biscuit"])),
+        PhotoTags(nil, changes(on: ["beach", "Rex", "Biscuit"])),
+    ])
+    #expect(many.total == 3)
+    #expect(many.onAll.map(\.tag) == [.init(name: "Biscuit", isOwn: true), .init(name: "beach")], "The app saw a beach in two of them, so it isn't only the owner's")
+    #expect(many.onSome.map(\.tag.name) == ["Rex", "dog", "towel"])
+    #expect(many.onSome.map(\.count) == [1, 2, 1])
+    #expect(many.areAll("biscuits") && !many.areAll("dog"))
+    #expect(many.areSome("dog") && !many.areSome("biscuits") && !many.areSome("cat"))
+    #expect(ManyTags([]).onAll.isEmpty)
+}
+
+@Test func onlyChangesWhatHasTo() {
+    let readings = saved(["a": read("A dog.", [], .other, .none, ["dog"]), "b": read("A cat.", [], .other, .none, ["cat"])])
+    let old = ["c": changes("c", on: ["dog"])]
+    let step = TagStep(["Dogs"], isIn: true, on: ["a", "b", "c", "d"], readings: readings, changes: old)
+    #expect(Set(step.after.keys) == ["b", "d"], "The others have it already")
+    #expect(step.count == 2)
+    let off = TagStep(["dog"], isIn: false, on: ["a", "b", "c", "d"], readings: readings, changes: old)
+    #expect(Set(off.after.keys) == ["a", "c"])
+    #expect(TagStep(["Biscuit", "dog"], isIn: true, on: ["a"], readings: readings, changes: [:]).after["a"]?.added == ["Biscuit"])
+}
+
+@Test func undoPutsEveryoneBack() {
+    let readings = saved(["a": read("A dog.", [], .other, .none, ["dog"]), "b": read("A dog.", [], .other, .none, ["dog"])])
+    var all = ["b": changes("b", on: ["Rex"], off: ["dog"])]
+    func tags(_ id: String) -> PhotoTags { PhotoTags(readings[id]?.reading, all[id]) }
+    func take(_ step: TagStep) { all = TagChanges.merge(Array(step.after.values), into: all) }
+    let (a, b) = (tags("a"), tags("b"))
+
+    let first = TagStep(["Rex", "dog"], isIn: true, on: ["a", "b"], readings: readings, changes: all, at: start.addingTimeInterval(60))
+    take(first)
+    #expect(tags("a").has("Rex") && tags("b").has("dog"))
+    let second = TagStep(["Rex"], isIn: false, on: ["a", "b"], readings: readings, changes: all, at: start.addingTimeInterval(120))
+    take(second)
+    #expect(!tags("a").has("Rex") && !tags("b").has("Rex"))
+
+    all = TagChanges.merge(second.undone(in: all, at: start.addingTimeInterval(180)), into: all)
+    #expect(tags("a").has("Rex") && tags("b").has("Rex") && tags("b").has("dog"))
+    all = TagChanges.merge(first.undone(in: all, at: start.addingTimeInterval(240)), into: all)
+    #expect(tags("a") == a && tags("b") == b)
+}
+
+@Test func undoingATagSaysNothingAboutThePhoto() throws {
+    // It hadn't been read when the tag went on. Taking a tag off means there's no dog. Undoing it doesn't.
+    let step = TagStep(["dog"], isIn: true, on: ["a"], readings: [:], changes: [:])
+    let undone = try #require(step.undone(in: step.after).first)
+    let later = read("A dog.", [], .other, .none, ["dog"])
+    #expect(PhotoTags(nil, undone).tags.isEmpty)
+    #expect(PhotoTags(later, undone).tags.map(\.name) == ["dog"] && PhotoTags(later, undone).takenOff.isEmpty)
+    #expect(finds("dogs", photo("a", later).with(undone)))
+    // It still has to win on a device that has the tag, and hold once it's been saved.
+    let other = TagChanges.merge([undone], into: step.after)
+    #expect(other["a"] == undone)
+    #expect(try JSONDecoder().decode(TagChanges.self, from: JSONEncoder().encode(undone)) == undone)
+    // Saying it again counts again.
+    var again = undone
+    again.set("dog", isIn: false)
+    #expect(PhotoTags(later, again).tags.isEmpty)
+}
+
+@Test func undoLeavesWhatWasSaidSince() {
+    let step = TagStep(["Rex", "Biscuit"], isIn: true, on: ["a", "b"], readings: [:], changes: [:], at: start)
+    var all = step.after
+    all["a"]!.set("Rex", isIn: false, at: start.addingTimeInterval(60))
+    all["a"]!.set("towel", isIn: true, at: start.addingTimeInterval(60))
+    all["b"] = nil
+    let undone = step.undone(in: all, at: start.addingTimeInterval(120))
+    #expect(undone.map(\.id) == ["a"], "The other one is gone")
+    #expect(undone[0].removed == ["Rex"] && undone[0].added == ["towel"])
+}
+
+@Test func tagsFromBeforeThereWasAnUndoStillOpen() throws {
+    let old = #"{"id":"a","changes":{"dog":{"name":"dog","isIn":false,"date":1}}}"#
+    #expect(try JSONDecoder().decode(TagChanges.self, from: Data(old.utf8)).removed == ["dog"])
+}
+
+@Test func picksPhotos() {
+    let line = ["a", "b", "c", "d", "e"]
+    var picking = Picking()
+    picking.reach("b", along: line)
+    #expect(picking.isOn && picking.photos == ["b"])
+    picking.reach("d", along: line)
+    #expect(picking.photos == ["b", "c", "d"])
+    picking.toggle("c")
+    #expect(picking.photos == ["b", "d"])
+    picking.reach("a", along: line)
+    #expect(picking.photos == ["a", "b", "c", "d"])
+    picking.keep(only: ["a", "e"])
+    #expect(picking.photos == ["a"] && picking.isOn)
+    // The last one touched went away with the rest.
+    picking.reach("e", along: ["a", "e"])
+    #expect(picking.photos == ["a", "e"])
+    picking.pickAll(line)
+    #expect(picking.photos.count == 5)
+    picking.stop()
+    #expect(!picking.isOn && picking.photos.isEmpty)
+    picking.start(with: "c")
+    #expect(picking.isOn && picking.photos == ["c"])
+}
+
+@Test func tagsALotOfPhotosQuickly() {
+    let ids = (0..<20_000).map { "\($0)" }
+    let readings = saved(Dictionary(uniqueKeysWithValues: ids.map { ($0, read("A dog runs along a sandy beach near the water.", [.running], .beach, .none, ["dog", "towel", "umbrella", "ball"])) }))
+    let clock = ContinuousClock()
+    var step = TagStep([], isIn: true, on: [], readings: [:], changes: [:]), many = ManyTags([])
+    let tagging = clock.measure { step = TagStep(["Biscuit"], isIn: true, on: ids, readings: readings, changes: [:]) }
+    let counting = clock.measure { many = ManyTags(ids.map { PhotoTags(readings[$0]?.reading, step.after[$0]) }) }
+    #expect(step.count == 20_000 && many.onAll.count == 7)
+    print("20,000 photos tagged in \(tagging), and counted in \(counting)")
+}
+
 // MARK: What turns up most
 
 @Test func ownTagsAreNotWhatTurnsUp() {

@@ -59,7 +59,7 @@ The device needs iOS 27, iPadOS 27 or macOS 27, and [has to be able to run Apple
 | [Describe it](docs/describe.md) | Type “beach days with the dog” and watch the count as you go |
 | [Build a rule](docs/rules.md) | Exactly who, where, when and what, and what to leave out |
 | [People](docs/faces.md) | Name someone once and they get an album |
-| [Tags and search](docs/tags.md) | See what it noted about a photo, fix it, add your own |
+| [Tags and search](docs/tags.md) | See what it noted about a photo, fix it, add your own to one or a hundred |
 | [Duplicates](docs/duplicates.md) | The same photo saved twice, or four tries at one shot |
 | [All your devices](docs/devices.md) | They split the reading and share the answers |
 

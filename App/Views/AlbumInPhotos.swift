@@ -8,16 +8,21 @@ struct AlbumInPhotos: View {
     var margin: CGFloat = 40
     var smallest: CGFloat = 150
     @Environment(LibraryModel.self) private var library
-    @Environment(Viewer.self) private var viewer
     @State private var photos: [String] = []
+    @State private var picking = Picking()
+    /// What's been done to the tags of the photos that were picked.
+    @State private var steps: [TagStep] = []
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 if let album {
                     ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .firstTextBaseline, spacing: 20) { heading(album) }
-                        VStack(alignment: .leading, spacing: 4) { heading(album) }
+                        HStack(alignment: .firstTextBaseline, spacing: 20) { title(album); facts(album) }
+                        VStack(alignment: .leading, spacing: 0) {
+                            title(album)
+                            HStack(alignment: .firstTextBaseline, spacing: 20) { facts(album) }
+                        }
                     }
                     AskedFor(album: id)
                     if album.isExtras { Text("The duplicates you don't need. \(LibraryModel.Settled.howToDelete)").foregroundStyle(Color.inkSoft).frame(maxWidth: 560, alignment: .leading) }
@@ -26,10 +31,7 @@ struct AlbumInPhotos: View {
                     }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: smallest, maximum: 240), spacing: 6)], spacing: 6) {
                         ForEach(photos, id: \.self) { photo in
-                            Button { viewer.open(photo, among: photos) } label: { AssetImage(id: photo, points: 240).aspectRatio(4 / 3, contentMode: .fit).clipShape(.rect(cornerRadius: 6)).contentShape(.rect) }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(library.taken[photo].map { "Photo from \($0.formatted(date: .long, time: .shortened))" } ?? "Photo")
-                                .accessibilityIdentifier("album photo")
+                            PhotoButton(id: photo, line: photos, points: 240, shape: 4 / 3, corner: 6, picking: $picking).accessibilityIdentifier("album photo")
                         }
                     }
                 } else {
@@ -39,12 +41,21 @@ struct AlbumInPhotos: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(EdgeInsets(top: 0, leading: margin, bottom: 44, trailing: margin))
         }
-        .task(id: album) { photos = await Task.detached { [id] in PhotoLibrary.photos(inAlbum: id) }.value }
+        .picks($picking, from: photos, steps: $steps, margin: margin)
+        .task(id: album) {
+            photos = await Task.detached { [id] in PhotoLibrary.photos(inAlbum: id) }.value
+            picking.keep(only: photos)
+        }
     }
 
-    @ViewBuilder private func heading(_ album: LibraryModel.Made) -> some View {
-        Text(album.title).font(.display).accessibilityAddTraits(.isHeader)
+    private func title(_ album: LibraryModel.Made) -> some View { Text(album.title).font(.display).accessibilityAddTraits(.isHeader) }
+
+    @ViewBuilder private func facts(_ album: LibraryModel.Made) -> some View {
         Text("\(album.count.formatted()) photo\(album.count == 1 ? "" : "s"), in Photos").font(.small).foregroundStyle(Color.inkMute)
+        if !photos.isEmpty {
+            // Its room is kept, or the photos would jump.
+            Button("Select") { picking.start() }.buttonStyle(.quiet).opacity(picking.isOn ? 0 : 1).disabled(picking.isOn).accessibilityHidden(picking.isOn).accessibilityIdentifier("select")
+        }
     }
 
     private var album: LibraryModel.Made? { library.made.first { $0.id == id } }

@@ -24,6 +24,9 @@ struct SearchPage: View {
     @State private var things: [WishFinder.Choice]?
     /// The request that was last taken up, so coming back to this page doesn't do it again.
     @State private var taken: UUID?
+    @State private var picking = Picking()
+    /// What's been done to the tags of the photos that were picked.
+    @State private var steps: [TagStep] = []
     @FocusState private var isWriting: Bool
 
     var body: some View {
@@ -43,7 +46,12 @@ struct SearchPage: View {
             .padding(.bottom, 32)
         }
         .scrollDismissesKeyboard(.immediately)
+        .picks($picking, from: found, steps: $steps, margin: margin, isTyping: isWriting)
+        #if os(iOS)
+        .toolbarVisibility(picking.isOn ? .hidden : .automatic, for: .tabBar)
+        #endif
         .tint(.rose)
+        .onChange(of: question.search) { picking.stop(); steps = [] }
         .onChange(of: viewer.search, initial: true) { _, new in take(new) }
         .task { await open() }
         // A tag that was changed has to count right away.
@@ -120,24 +128,45 @@ struct SearchPage: View {
     // MARK: What was found
 
     @ViewBuilder private func results(_ answer: WishDesk.Answer) -> some View {
-        let ids = Array(answer.found.sure.reversed())
+        let ids = found
         VStack(alignment: .leading, spacing: 4) {
-            let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 20))
-            layout {
-                Text(ids.isEmpty ? "Nothing fits" : ids.count == 1 ? "1 photo" : "\(ids.count.formatted()) photos").font(.heading).accessibilityAddTraits(.isHeader).accessibilityIdentifier("found")
-                if !ids.isEmpty { Button("Make an album of these") { makeAlbum() }.buttonStyle(.quiet).accessibilityIdentifier("make album") }
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 20) { howMany(ids.count); if !ids.isEmpty { actions } }
+                VStack(alignment: .leading, spacing: 0) {
+                    howMany(ids.count)
+                    if !ids.isEmpty {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 20) { actions }
+                            VStack(alignment: .leading, spacing: 0) { actions }
+                        }
+                    }
+                }
             }
             if case .tag = question.search { Text("Only what you tagged.").font(.small).foregroundStyle(Color.inkMute) }
             ForEach(notes(answer), id: \.self) { Text($0).font(.small).foregroundStyle(Color.inkSoft) }
         }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: smallest, maximum: smallest * 1.7), spacing: 4)], spacing: 4) {
             ForEach(ids, id: \.self) { id in
-                Button { isWriting = false; viewer.open(id, among: ids) } label: { AssetImage(id: id, points: smallest * 1.5).aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: 4)).contentShape(.rect) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(library.taken[id].map { "Photo from \($0.formatted(date: .long, time: .shortened))" } ?? "Photo")
-                    .accessibilityIdentifier("result")
+                PhotoButton(id: id, line: ids, points: smallest * 1.5, picking: $picking) { isWriting = false }.accessibilityIdentifier("result")
             }
         }
+    }
+
+    /// Newest first.
+    private var found: [String] { question.search.isEmpty ? [] : answer?.found.sure.reversed() ?? [] }
+
+    private func howMany(_ count: Int) -> some View {
+        Text(count == 0 ? "Nothing fits" : count == 1 ? "1 photo" : "\(count.formatted()) photos").font(.heading).fixedSize().accessibilityAddTraits(.isHeader).accessibilityIdentifier("found")
+    }
+
+    /// Gone while photos are being picked, but with their room kept, or the photos would jump.
+    private var actions: some View {
+        Group {
+            Button("Make an album of these") { makeAlbum() }.accessibilityIdentifier("make album")
+            Button("Select") { isWriting = false; picking.start() }.accessibilityIdentifier("select")
+        }
+        .buttonStyle(.quiet).fixedSize()
+        .opacity(picking.isOn ? 0 : 1).disabled(picking.isOn).accessibilityHidden(picking.isOn)
     }
 
     private func notes(_ answer: WishDesk.Answer) -> [String] {
@@ -187,7 +216,9 @@ struct SearchPage: View {
         guard !Task.isCancelled else { return }
         let search = question.search
         let new = await Task.detached(priority: .userInitiated) { desk.search(search) }.value
-        if !Task.isCancelled { answer = new }
+        guard !Task.isCancelled else { return }
+        answer = new
+        picking.keep(only: found)
     }
 }
 

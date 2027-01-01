@@ -123,16 +123,6 @@ struct RuleForm: View {
     }
 }
 
-private extension View {
-    func chooser<Item: Identifiable>(item: Binding<Item?>, @ViewBuilder content: @escaping (Item) -> some View) -> some View {
-        #if os(macOS)
-        popover(item: item, arrowEdge: .bottom, content: content)
-        #else
-        sheet(item: item, content: content)
-        #endif
-    }
-}
-
 /// One part of what was asked for, with a way to take it off.
 struct RuleChip: View {
     var rule: Wish.Rule

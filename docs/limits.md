@@ -12,8 +12,7 @@ So you find out here and not halfway through.
 | Work in the background | It reads while it's open, and stops when you leave |
 | Understand descriptions in other languages | English only |
 | Use the names from Photos | Photos doesn't share them |
-| Recognize your pets | “The dog” works. For “Biscuit”, [tag the photos](tags.md) of Biscuit yourself |
-| Tag a lot of photos at once | One at a time. Tags you've used before take one tap |
+| Recognize your pets | “The dog” works. For “Biscuit”, [tag the photos](tags.md#tag-a-lot-at-once) of Biscuit yourself |
 | Put tags into Photos | They stay in this app, because it doesn't edit photos |
 | Find Hanukkah, Diwali, Eid or Lunar New Year by itself | It knows three holidays so far. Try [describing yours](describe.md) |
 | Run on older devices | It needs [Apple's built-in model](what-you-need.md) |

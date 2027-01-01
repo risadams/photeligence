@@ -9,6 +9,9 @@ public struct TagChanges: Codable, Sendable, Equatable, Identifiable {
         public var name: String
         public var isIn: Bool
         public var date: Date
+        /// Taken back by an undo, so it's as if nothing had been said. A device with an older version of the app takes it for
+        /// a tag that was taken off, which only matters if the app would have given the photo that tag itself.
+        public var isUndone: Bool?
     }
 
     /// The photo.
@@ -50,13 +53,25 @@ public struct TagChanges: Codable, Sendable, Equatable, Identifiable {
 
     /// In the order they were added.
     public var added: [String] { changes.sorted { ($0.value.date, $0.key) < ($1.value.date, $1.key) }.filter(\.value.isIn).map(\.value.name) }
-    public var removed: [String] { changes.sorted { $0.key < $1.key }.filter { !$0.value.isIn }.map(\.value.name) }
+    public var removed: [String] { changes.sorted { $0.key < $1.key }.filter { !$0.value.isIn && $0.value.isUndone != true }.map(\.value.name) }
 
     /// When each was last changed. The sentence goes by "".
     public var dates: [String: Date] {
         var dates = changes.mapValues(\.date)
         dates[""] = sentence?.date
         return dates
+    }
+
+    /// With what was changed between two earlier moments put back. A tag that isn't how it was left any more stays as it is.
+    func undoing(_ after: TagChanges, backTo before: TagChanges?, at date: Date) -> TagChanges {
+        var undone = self
+        for (key, change) in after.changes where before?.changes[key] != change {
+            // Not by its date, because undoing a later step puts a new one on it.
+            guard let now = changes[key], (now.name, now.isIn) == (change.name, change.isIn), now.isUndone == change.isUndone else { continue }
+            let old = before?.changes[key]
+            undone.changes[key] = Change(name: old?.name ?? change.name, isIn: old?.isIn ?? false, date: Self.next(date, after: now), isUndone: old == nil ? true : old?.isUndone)
+        }
+        return undone
     }
 
     /// Both devices' changes, and the newer one where they're about the same tag.
@@ -81,6 +96,8 @@ public struct PhotoTags: Sendable, Equatable {
         /// Put there by the owner, and not by the app.
         public var isOwn = false
         public var id: String { WishFinder.plain(name) }
+
+        public init(name: String, isOwn: Bool = false) { (self.name, self.isOwn) = (name, isOwn) }
 
         /// How it's shown.
         public var label: String {

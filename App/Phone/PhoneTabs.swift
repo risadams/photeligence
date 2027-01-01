@@ -60,7 +60,7 @@ struct PhoneTabs: View {
         .tint(.ink)
         .tabBarMinimizeBehavior(.onScrollDown)
         // On its side there's no height to spare for a strip, so the top of the page says it instead.
-        .tabViewBottomAccessory(isEnabled: ProgressStrip.isNeeded(library) && height != .compact && (stops[place] ?? []).isEmpty) {
+        .tabViewBottomAccessory(isEnabled: ProgressStrip.isNeeded(library) && height != .compact && (stops[place] ?? []).isEmpty && !viewer.isPicking) {
             ProgressStrip(prefersFaces: place == .people) { sheet = .settings }
         }
         .sheet(item: $sheet) { sheet in

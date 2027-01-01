@@ -33,6 +33,8 @@ For a Mac, or an iPad with a keyboard.
 | ⌘4 | Go to Duplicates |
 | ⌘[ | Go back |
 | ← and → | Go to the photo before or after, when one's open |
+| ⌘A | Pick every photo, when you're [selecting](tags.md#tag-a-lot-at-once) |
+| Esc | Stop selecting |
 | ⌃⌘S | Show or hide the sidebar |
 | ⌥⌘N | Open another window, on a Mac |
 

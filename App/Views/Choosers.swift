@@ -3,9 +3,11 @@ import SwiftUI
 
 /// What the choosers share: a title, a way out, and maybe a field to search with. A Mac hangs it from its button. Elsewhere it's a
 /// sheet, because a popover under its button can end up behind the keyboard.
-private struct Chooser<Content: View>: View {
+struct Chooser<Content: View>: View {
     var title: String
-    var search: SearchLine?
+    fileprivate var search: SearchLine?
+    /// Whether there's something else to type in, so the keyboard needs its room.
+    var hasField = false
     /// How much of a phone's screen it needs to begin with.
     var share: CGFloat = 0.5
     /// How high it is on a Mac.
@@ -35,7 +37,7 @@ private struct Chooser<Content: View>: View {
         .frame(width: 340, height: height)
         #else
         // An iPad on its side keeps room for a keyboard that has just gone. Where there's nothing to type, none is needed.
-        .ignoresSafeArea(search == nil ? .keyboard : [], edges: .bottom)
+        .ignoresSafeArea(search == nil && !hasField ? .keyboard : [], edges: .bottom)
         // Not .fitted: with that, an iPad on its side never settles once the keyboard is up.
         .presentationSizing(.form)
         .presentationDetents(textSize.isAccessibilitySize ? [.large] : [.fraction(share), .large])
@@ -43,6 +45,16 @@ private struct Chooser<Content: View>: View {
         #endif
         .background(Color.paper)
         .font(.text).foregroundStyle(Color.ink).tint(.rose)
+    }
+}
+
+extension View {
+    func chooser<Item: Identifiable>(item: Binding<Item?>, edge: Edge = .bottom, @ViewBuilder content: @escaping (Item) -> some View) -> some View {
+        #if os(macOS)
+        popover(item: item, arrowEdge: edge, content: content)
+        #else
+        sheet(item: item, content: content)
+        #endif
     }
 }
 
