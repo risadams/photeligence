@@ -16,11 +16,12 @@ How to use Photeligence, which looks through your photo library on your own iPho
 - [Describe it](describe.md): type what you're after
 - [Build a rule](rules.md): exactly who, where, when and what
 
-## People
+## People and plans
 
 - [Face matching](faces.md): turning it on, turning it off, and where faces stay
 - [Naming people](naming.md): say who someone is once, and they get an album
 - [Names from Contacts](contacts.md): let your contact photos suggest who's who
+- [Albums from your calendar](calendar.md): the recital, the reunion, and what you called them
 
 ## Living with it
 

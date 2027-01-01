@@ -7,6 +7,8 @@ public struct Proposal: Identifiable, Sendable, Equatable {
         case trip, place, holiday, person, activity, described
         /// Duplicates the owner has set aside, all in one album.
         case extras
+        /// From the owner's calendar.
+        case event
     }
 
     public struct Unsure: Identifiable, Sendable, Equatable {
@@ -137,8 +139,10 @@ public struct Decision: Codable, Sendable, Equatable {
     /// A trip's start can move when older photos sync in, so its name alone isn't enough to recognise it.
     func covers(_ other: Proposal) -> Bool {
         if proposal == other.id { return true }
-        guard kind == other.kind, kind == .trip, !offered.isEmpty else { return false }
-        return Double(offered.intersection(other.sure).count) >= Double(offered.count) / 2
+        guard kind == other.kind, !offered.isEmpty else { return false }
+        let both = offered.intersection(other.sure).count
+        // An event can be renamed or moved. It can also have another inside it, and a no to the recital isn't a no to the whole visit.
+        return kind == .trip ? both * 2 >= offered.count : kind == .event && both * 2 >= offered.count && both * 2 >= other.sure.count
     }
 }
 
@@ -155,19 +159,21 @@ public enum Proposer {
     ///   - people: Made by the Faces module, when the owner has face matching on.
     ///   - wishes: Albums the owner described or built rules for, with the photos each named person is in, and the
     ///     ones where faces have been looked for.
+    ///   - events: From the owner's calendar, if they want that.
     public static func proposals(
         for photos: [Photo], people: [Proposal] = [], wishes: [Wish] = [], named: [String: Set<String>] = [:], looked: Set<String>? = nil,
-        decisions: [Decision] = [], calendar: Calendar = Self.calendar
+        events: [CalendarEvent] = [], decisions: [Decision] = [], calendar: Calendar = Self.calendar
     ) -> [Proposal] {
         let sorted = photos.sorted { $0.date < $1.date }
         let homes = Homes(sorted, calendar: calendar)
-        let trips = Trips.find(in: sorted, homes: homes, calendar: calendar)
-        let places = Places.find(in: sorted, homes: homes, trips: trips, calendar: calendar)
+        let away = Trips.find(in: sorted, homes: homes, calendar: calendar)
+        let places = Places.find(in: sorted, homes: homes, trips: away, calendar: calendar)
         let holidays = Holidays.find(in: sorted, calendar: calendar)
-        let activities = Activities.find(in: sorted, trips: trips, calendar: calendar)
+        let activities = Activities.find(in: sorted, trips: away, calendar: calendar)
+        let (trips, happenings) = Events.name(away, after: Events.find(events, in: sorted, trips: away, holidays: holidays, calendar: calendar))
         // What the owner asked for comes first.
         let described = WishFinder(people: named, looked: looked, calendar: calendar).proposals(for: wishes, in: sorted)
-        return settle(described + (trips + holidays).sorted { $0.latest > $1.latest } + people + places + activities, decisions)
+        return settle(described + (trips + holidays + happenings).sorted { $0.latest > $1.latest } + people + places + activities, decisions)
     }
 
     /// Someone the owner didn't know is worth asking about again after this many new photos.

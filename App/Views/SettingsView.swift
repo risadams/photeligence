@@ -41,6 +41,7 @@ struct SettingsView: View {
                         FaceSettings(isBrief: true)
                         FacePrivacy(isBrief: true)
                     }
+                    section("Calendar") { CalendarSettings() }
                     if SharingModel.isSetUp { section("Your devices") { SharingSettings(sharing: library.sharing) } }
                     section("Your data") { DeleteEverything() }
                     Color.paperEdge.frame(height: 1)

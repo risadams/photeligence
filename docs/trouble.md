@@ -28,6 +28,7 @@ Find what you're seeing. What to do about it comes right after.
 | :--- | :--- |
 | No suggestions at all | [Ready-made albums](ready-made.md) need a few photos of the same thing. [Describe one](describe.md) in the meantime |
 | A trip is missing | Too close, too short, or no locations. [How trips work](trips.md#it-missed-a-trip) |
+| Something in my calendar didn't get an album | It needs a few photos, and it can't happen every week. [What gets an album](calendar.md#what-gets-an-album) |
 | Photos that have nothing to do with it | Tap to leave them out. It gets things wrong, which is why it asks |
 | “This proposal has changed” | It found more photos while you were looking. Go back and open it again |
 | “You've changed this album in Photos since” | It won't undo an album you've edited. Delete it in Photos if you want it gone |

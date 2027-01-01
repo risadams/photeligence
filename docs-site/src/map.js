@@ -15,7 +15,7 @@ export const source = 'https://github.com/risadams/photeligence';
 export const groups = [
   { name: 'Start here', hint: 'in this order' },
   { name: 'Four ways to make an album', hint: 'pick any' },
-  { name: 'People', hint: 'off until you say so' },
+  { name: 'People and plans', hint: 'off until you say so' },
   { name: 'Living with it', hint: 'afterwards' },
   { name: 'Look it up', hint: 'when you need it' },
 ];
@@ -119,6 +119,15 @@ export const pages = [
     about: 'Let your contact photos suggest who’s who.',
     next: [['naming', 'you still have the last word'], ['settings', 'where the switch is']],
     also: 'address book permission suggest',
+  },
+  {
+    id: 'calendar',
+    name: 'Albums from your calendar',
+    group: 2,
+    kicker: 'you wrote it down',
+    about: 'The recital, the reunion, and what you called them.',
+    next: [['trips', 'when it was a few days away'], ['rules', 'for what happens every week']],
+    also: 'event events appointment schedule birthday party wedding google outlook permission',
   },
   {
     id: 'new-photos',

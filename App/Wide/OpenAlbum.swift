@@ -160,7 +160,7 @@ struct OpenAlbum: View {
 extension Proposal {
     var kindPhrase: String {
         guard addsTo == nil else { return kindName }
-        return kind == .described ? kindName : kind == .activity ? "an activity" : "a \(kindName)"
+        return kind == .described ? kindName : [.activity, .event].contains(kind) ? "an \(kindName)" : "a \(kindName)"
     }
 }
 

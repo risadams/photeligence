@@ -292,6 +292,7 @@
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Photeligence;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "If you want albums suggested from your calendar, Photeligence matches your events with your photos on this device. Your calendar is never changed, and nothing in it is sent to us or anyone else.";
 				INFOPLIST_KEY_NSContactsUsageDescription = "If you want name suggestions, Photeligence compares faces with your contact photos on this device. Contacts is never changed, and nothing in it is sent to us or anyone else.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Photeligence reads your photos on this device to suggest albums, and creates the ones you approve. Your photos aren't sent to us or anyone else.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -337,6 +338,7 @@
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Photeligence;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "If you want albums suggested from your calendar, Photeligence matches your events with your photos on this device. Your calendar is never changed, and nothing in it is sent to us or anyone else.";
 				INFOPLIST_KEY_NSContactsUsageDescription = "If you want name suggestions, Photeligence compares faces with your contact photos on this device. Contacts is never changed, and nothing in it is sent to us or anyone else.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Photeligence reads your photos on this device to suggest albums, and creates the ones you approve. Your photos aren't sent to us or anyone else.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

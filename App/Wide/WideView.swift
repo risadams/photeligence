@@ -333,7 +333,7 @@ private struct Sidebar: View {
 
     /// Kinds with something to look at. The one that's open stays, even when its last proposal is dealt with.
     private var kinds: [Proposal.Kind] {
-        [.described, .trip, .place, .holiday, .activity].filter { kind in
+        [.described, .trip, .event, .place, .holiday, .activity].filter { kind in
             here == .kind(kind) || library.proposals.contains { $0.kind == kind } || (kind == .described && !library.stillLooking.isEmpty)
         }
     }

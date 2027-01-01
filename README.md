@@ -59,6 +59,7 @@ The device needs iOS 27, iPadOS 27 or macOS 27, and [has to be able to run Apple
 | [Describe it](docs/describe.md) | Type “beach days with the dog” and watch the count as you go |
 | [Build a rule](docs/rules.md) | Exactly who, where, when and what, and what to leave out |
 | [People](docs/faces.md) | Name someone once and they get an album |
+| [Your calendar](docs/calendar.md) | The recital, the reunion, and what you called them |
 | [Tags and search](docs/tags.md) | See what it noted about a photo, fix it, add your own to one or a hundred |
 | [Duplicates](docs/duplicates.md) | The same photo saved twice, or four tries at one shot |
 | [All your devices](docs/devices.md) | They split the reading and share the answers |
@@ -106,6 +107,7 @@ A suggestion lies on a pale wash, and your yes inks it in. The app does that, an
 | Plum | `#6B3A6E` | `#B183B5` | Holidays |
 | Ochre | `#8A5C00` | `#D9A13F` | Activities |
 | Moss | `#4D7C43` | `#7FAE6A` | People |
+| Indigo | `#46508F` | `#97A3DC` | Events |
 | Paper | `#FAF6EF` | `#1A1614` | Everything else sits on it |
 
 Words are in Fraunces, counts in JetBrains Mono, and the handwriting is Caveat. It's all in [`App/Theme.swift`](App/Theme.swift).

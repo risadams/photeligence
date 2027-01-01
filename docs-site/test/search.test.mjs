@@ -38,6 +38,7 @@ test('questions people would ask find the right page', () => {
     'merge the same person twice': 'naming',
     'without the dog': 'rules',
     'address book': 'contacts',
+    'use my calendar events': 'calendar',
     videos: 'limits',
     'icloud storage is full': 'devices',
     'who made the place names': 'thanks',

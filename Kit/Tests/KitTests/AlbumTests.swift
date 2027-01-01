@@ -285,7 +285,7 @@ private func doing(_ activity: Activity, _ name: String, days: Int, perDay: Int,
 
 /// Removing an album must never touch the photos in it. Photos has separate requests for the two, so the app is kept away
 /// from the one for photos altogether: that's also the one that edits and hides them.
-@Test func nothingInTheAppCanChangeOrDeleteAPhoto() throws {
+@Test func nothingInTheAppCanChangeAPhotoOrTheCalendar() throws {
     let app = URL(filePath: #filePath).appending(path: "../../../../App").standardizedFileURL
     let files = try #require(FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
     #expect(files.count > 20, "This isn't looking at the app's code")
@@ -293,6 +293,10 @@ private func doing(_ activity: Activity, _ name: String, days: Int, perDay: Int,
         let code = try String(contentsOf: file, encoding: .utf8)
         for banned in ["PHAssetChangeRequest", "PHAssetCreationRequest", "deleteAssets"] {
             #expect(!code.contains(banned), "\(file.lastPathComponent) can change photos")
+        }
+        // Saving or removing an event takes one of these, so without them the app can only read.
+        for banned in ["EKSpan", "span:", "EKEvent(eventStore", "saveCalendar", "removeCalendar", "WriteOnlyAccess"] {
+            #expect(!code.contains(banned), "\(file.lastPathComponent) can change the calendar")
         }
     }
 }

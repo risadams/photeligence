@@ -12,6 +12,7 @@ This is the privacy policy for Photeligence on iPhone, iPad and Mac. In effect f
 | Names, tags, albums, descriptions, rules | Yes | If sharing is on | Never |
 | Face data | If you turn it on | Never | Never |
 | Your contacts | Read if you allow it, not saved | Never | Never |
+| Your calendar | Read if you allow it, not saved | Never | Never |
 
 Sharing between your devices is on from the start, and you can turn it off. “We” and “us” means Ris Adams, who makes Photeligence.
 
@@ -59,6 +60,18 @@ Turning face matching off stops new measurements. It doesn't delete the ones alr
 
 This is a separate switch. It's off until you turn it on, and your device asks for your permission first. The app measures the face in each contact photo and suggests a name when one looks like a person in your photos. Contact names and measurements are held in memory while the app runs and are never saved. You confirm each name, and a name you confirm becomes the name of an album. The app never changes Contacts.
 
+## Albums from *your calendar*
+
+This is off until you turn it on, and your device asks for your permission first. Apple calls it full access, because there's no smaller one that lets an app see events. The app never adds, changes or deletes an event.
+
+**What it reads.** For the years you have photos from, the app reads each event's name, start, end and place, whether it lasts all day, whether it was canceled and whether you declined it. It doesn't use notes, links, or who else was invited. It also reads the names of your calendars, so you can choose which to use.
+
+**What it's for.** Your device compares the times and places with your photos', to suggest albums and name them.
+
+**What's kept.** Events are held in memory while the app runs, and aren't saved or shared. There's one exception: when you approve an album that came from an event, or turn it down, the app remembers your answer like any other, and that includes the event's name and day. If sharing is on, that answer goes through your own iCloud. An album you approve is in Photos under that name too, unless you change it. The app also remembers that the switch is on and which calendars you turned off, on that device only.
+
+**Turning it off.** The app stops reading your calendar and drops the suggestions that came from it. Albums you've approved stay.
+
 ## Sharing goes through *your own iCloud*
 
 If your device is signed in to iCloud, the app shares its notes about your photos, your answers and your face matching settings with your other devices, so they can split the work. That includes the names you've given people and which photos they're in. It doesn't include the photos themselves or any face data. Each device goes by a made-up ID, not its real name.
@@ -85,14 +98,15 @@ We don't have your photos, notes or face data, so we can't look them up or delet
 
 | To do this | Go here |
 | :--- | :--- |
-| Stop the app seeing your photos or contacts | In your device's settings, open Privacy & Security, then Photos or Contacts. What the app has already noted stays until you delete it. |
+| Stop the app seeing your photos, contacts or calendar | In your device's settings, open Privacy & Security, then Photos, Contacts or Calendars. What the app has already noted stays until you delete it. |
 | Turn off face matching, or delete face data | On iPhone and iPad, open the app's Settings. On a Mac, open People. |
+| Stop suggesting albums from your calendar | On iPhone and iPad, open the app's Settings. On a Mac, click the reading progress in the sidebar. |
 | Turn off sharing | On iPhone and iPad, open the app's Settings. On a Mac, click the reading progress in the sidebar. |
 | Delete everything | On iPhone and iPad, open the app's Settings. On a Mac, click the reading progress in the sidebar. Then tap **Delete everything**. It deletes the app's notes, your answers and any face data from that device, and the app's copy in iCloud. Do it on each of your devices. |
 | Delete only what's in iCloud | On iPhone and iPad, open the Settings app, tap your name, then iCloud, then Storage, then Photeligence. On a Mac, open System Settings, click your name, then iCloud, then Manage, then Photeligence. Your devices then stop sharing and don't put it back. Each keeps its own copy. |
 | Remove the app | Tap **Delete everything** first. Deleting the app doesn't delete what's in iCloud, and on a Mac, moving it to the Trash leaves its data behind. |
 
-**What “Delete everything” does.** Your photos stay where they are, and so do the albums in Photos. Reading, face matching and sharing are turned off, or the app would write it all down again. Until you turn them back on, all it remembers is that they're off. Your other devices stop sharing the next time they connect, and keep their own copy. If the app can't reach iCloud, it tells you, and tries again each time you open it until the copy there is gone. Apple clears deleted files from its servers on its own schedule.
+**What “Delete everything” does.** Your photos stay where they are, and so do the albums in Photos. Reading, face matching, your calendar and sharing are turned off, or the app would write it all down again. Until you turn them back on, all it remembers is that they're off. Your other devices stop sharing the next time they connect, and keep their own copy. If the app can't reach iCloud, it tells you, and tries again each time you open it until the copy there is gone. Apple clears deleted files from its servers on its own schedule.
 
 **What goes by itself.** When you delete a photo or hide it, the note about it and any tags you changed go the next time the app looks through your library, which it does each time you open it. An album you've answered about keeps its list of photos, which can still have the ID of a deleted one, but not what was in it. Deleting an album doesn't delete the name you gave it.
 

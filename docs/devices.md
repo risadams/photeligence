@@ -10,7 +10,7 @@ It goes through your own iCloud. Nobody else can open it, and that includes us. 
 | :--- | :--- |
 | What's been read, so no photo is read twice | Your photos. That's what iCloud Photos is for |
 | Albums you approved or turned down, and the duplicates you've dealt with | Face measurements |
-| Descriptions, rules, [tags you've changed](tags.md) and the names you gave people | Your reading settings, like **Only while charging** |
+| Descriptions, rules, [tags you've changed](tags.md) and the names you gave people | Your [calendar](calendar.md), and your reading settings, like **Only while charging** |
 
 When a Mac is reading too, your iPhone or iPad starts from the oldest photos while the Mac starts from the newest, and they meet in the middle.
 

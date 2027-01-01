@@ -18,6 +18,7 @@ extension Color {
     static let sepia = ink(0x8A5A3C, dark: 0xB8875F)
     static let ochre = ink(0x8A5C00, dark: 0xD9A13F)
     static let moss = ink(0x4D7C43, dark: 0x7FAE6A)
+    static let indigo = ink(0x46508F, dark: 0x97A3DC)
     static let printPaper = ink(0xFFFDF8, dark: 0xE9E0CF)
 
     private static func ink(_ light: UInt32, dark: UInt32) -> Color {

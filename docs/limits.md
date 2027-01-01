@@ -14,7 +14,7 @@ So you find out here and not halfway through.
 | Use the names from Photos | Photos doesn't share them |
 | Recognize your pets | “The dog” works. For “Biscuit”, [tag the photos](tags.md#tag-a-lot-at-once) of Biscuit yourself |
 | Put tags into Photos | They stay in this app, because it doesn't edit photos |
-| Find every holiday by itself | It knows [these](ready-made.md#holidays). For Passover, Nowruz or Thanksgiving, [tag the photos](tags.md#tag-a-lot-at-once) or [describe them](describe.md) |
+| Find every holiday by itself | It knows [these](ready-made.md#holidays). For Passover, Nowruz or Thanksgiving, [tag the photos](tags.md#tag-a-lot-at-once), [describe them](describe.md), or let it use [your calendar](calendar.md) |
 | Recognize a dreidel | It thinks they're boxes. It knows a menorah |
 | Run on older devices | It needs [Apple's built-in model](what-you-need.md) |
 

@@ -109,8 +109,8 @@ final class SharingModel {
         let decided = unsent.decisions.filter { $0.album == nil || cloud[$0.album!] != nil }
         let read = unsent.readings.filter { cloud[$0.id] != nil }, tagged = newTags.filter { cloud[$0.id] != nil }
         do {
-            // A device with an older version of the app can't open what's about described albums, rules or tags, so each goes separately.
-            let described = decided.filter { $0.kind == .described }, others = decided.filter { $0.kind != .described }
+            // A device with an older version of the app can't open what's about described albums, events, rules or tags, so each goes separately.
+            let described = decided.filter { $0.kind == .described }, events = decided.filter { $0.kind == .event }, others = decided.filter { ![.described, .event].contains($0.kind) }
             if !others.isEmpty || newSettings != nil {
                 var parcel = Parcel(device: device, readings: [], decisions: others, cloud: cloud)
                 parcel.settings = newSettings
@@ -121,6 +121,7 @@ final class SharingModel {
             if !described.isEmpty || !words.isEmpty {
                 try await mailbox.post(Parcel(device: device, readings: [], decisions: described, wishes: words, cloud: cloud), readings: [])
             }
+            if !events.isEmpty { try await mailbox.post(Parcel(device: device, readings: [], decisions: events, cloud: cloud), readings: []) }
             for rules in kinds.values { try await mailbox.post(Parcel(device: device, readings: [], decisions: [], wishes: rules, cloud: cloud), readings: []) }
             for start in stride(from: 0, to: tagged.count, by: 200) where isOn {
                 let some = Array(tagged[start..<min(start + 200, tagged.count)])

@@ -39,7 +39,11 @@ A few things help it along:
 
 > [!NOTE]
 > **Eid works differently**
-> Dinner at Eid looks like dinner, and it won't guess from what people are wearing or whether they're praying. So it goes by the word. One photo that says “Eid” is enough, and then it asks about the others from that day. If none of yours do, tag one.
+> Dinner at Eid looks like dinner, and it won't guess from what people are wearing or whether they're praying. So it goes by the word. One photo that says “Eid” is enough, and then it asks about the others from that day. If none of yours do, tag one. An “Eid dinner” in [your calendar](calendar.md) works too.
+
+## Things you *had planned*
+
+If you let it see [your calendar](calendar.md), a recital or a reunion gets an album too, with the name you gave it. That's off until you turn it on.
 
 ## *Activities*
 

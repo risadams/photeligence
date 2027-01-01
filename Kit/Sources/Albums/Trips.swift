@@ -98,7 +98,7 @@ enum Trips {
             sure: sure.map(\.id), unsure: Array(unsure.prefix(12)), latest: last.date)
     }
 
-    private static func whatItIs(_ photo: Photo) -> String {
+    static func whatItIs(_ photo: Photo) -> String {
         if photo.isScreenshot { return "screenshot" }
         return photo.reading?.kind == .artwork ? "drawing" : photo.reading?.kind.rawValue ?? "document"
     }

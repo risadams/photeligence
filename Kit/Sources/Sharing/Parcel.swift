@@ -53,8 +53,8 @@ public struct SharedSettings: Codable, Sendable, Equatable {
 
 /// What one device sends the others. Never edited once made, so two devices can't overwrite each other.
 public struct Parcel: Codable, Sendable, Equatable, Identifiable {
-    /// 2 added albums described in words, 3 the rules someone builds, 4 duplicates, and 5 the owner's tags.
-    public static let currentVersion = 5
+    /// 2 added albums described in words, 3 the rules someone builds, 4 duplicates, 5 the owner's tags, and 6 events.
+    public static let currentVersion = 6
 
     /// The oldest version that can open this. An older app leaves it in its inbox until it's updated.
     public internal(set) var version = 1
@@ -76,6 +76,7 @@ public struct Parcel: Codable, Sendable, Equatable, Identifiable {
         if decisions.contains(where: { $0.kind == .described }) { version = 2 }
         if decisions.contains(where: { $0.kind == .extras }) { version = 4 }
         if !tags.isEmpty { version = 5 }
+        if decisions.contains(where: { $0.kind == .event }) { version = 6 }
         version = max(version, wishes.map(\.version).max() ?? 1)
         if !tags.isEmpty { self.tags = tags.compactMap { $0.moved(to: cloud[$0.id]) } }
         self.readings = readings.compactMap { reading in

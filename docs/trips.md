@@ -1,6 +1,6 @@
 # *Trips*
 
-A few days away become one album, with the place and the month for a name: “Acadia National Park, October 2026”. This needs nothing but dates and locations, so trips are the first thing you'll see.
+A few days away become one album, with the place and the month for a name: “Acadia National Park, October 2026”. This needs nothing but dates and locations, so trips are the first thing you'll see. If you let it see [your calendar](calendar.md) and the trip's in there, it uses your name for it.
 
 ## What counts *as one*
 

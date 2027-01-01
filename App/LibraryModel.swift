@@ -80,6 +80,7 @@ final class LibraryModel {
     let sharing: SharingModel
     let faces: FaceModel
     let duplicates: DuplicateModel
+    let calendar = CalendarModel()
 
     /// The owner's choice, kept between launches. Pausing counts as one.
     var wantsReading: Bool { didSet { defaults.set(!wantsReading, forKey: "readingPaused"); updateReading(); updateDuplicates() } }
@@ -195,6 +196,7 @@ final class LibraryModel {
         if watcher == nil {
             watcher = LibraryWatcher { [weak self] in Task { @MainActor in self?.libraryChanged() } }
             sharing.changed = { [weak self] in await self?.exchange() }
+            calendar.changed = { [weak self] in await self?.suggest() }
             #if os(iOS)
             UIDevice.current.isBatteryMonitoringEnabled = true
             NotificationCenter.default.addObserver(forName: UIDevice.batteryStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -207,6 +209,7 @@ final class LibraryModel {
         triedSigns = []
         duplicates.tryAgain()
         faces.checkContactAccess()
+        calendar.checkAccess()
         await scan()
         updateReading()
         updateDuplicates()
@@ -302,6 +305,8 @@ final class LibraryModel {
         let round = suggestRound
         await faces.regroup(decisions, waits: whileReading)
         do { try await faces.forgetWhoOthersForgot(decisions) } catch { problem = "Some face data couldn't be deleted. \(error.localizedDescription)" }
+        let span = photos.reduce(into: (first: Date.distantFuture, last: Date.distantPast)) { span, photo in span = (min(span.first, photo.date), max(span.last, photo.date)) }
+        let events = photos.isEmpty ? [] : await calendar.events(from: span.first, to: span.last)
         guard round == suggestRound else { return }
         let (photos, readings, tags, decisions, groups, wishes, named, looked) = (photos, readings, tagChanges, decisions, faces.groups, wishes, photosByName, faces.looked)
         let (sets, facts, kept) = (duplicates.found, duplicates.facts, kept)
@@ -342,7 +347,7 @@ final class LibraryModel {
                 strangers += 1
                 return strangers <= 5
             }
-            return (Proposer.proposals(for: photos, people: people, wishes: wishes, named: named, looked: Self.looked(looked, readings), decisions: standing), made.sorted { $0.date > $1.date }, lookalikes)
+            return (Proposer.proposals(for: photos, people: people, wishes: wishes, named: named, looked: Self.looked(looked, readings), events: events, decisions: standing), made.sorted { $0.date > $1.date }, lookalikes)
         }.value
         guard round == suggestRound else { return }
         proposals = found
@@ -726,6 +731,17 @@ final class LibraryModel {
         await share()
     }
 
+    /// Suggesting albums from the calendar, on this device.
+    func useCalendar(_ on: Bool) async {
+        await calendar.use(on)
+        await suggest()
+    }
+
+    func leaveOut(_ source: CalendarModel.Source, _ isOut: Bool) async {
+        calendar.leaveOut(source, isOut)
+        await suggest()
+    }
+
     func allowContacts() async {
         await faces.askForContacts()
         guessNames()
@@ -778,6 +794,7 @@ final class LibraryModel {
         engine = nil
         onlyWhileCharging = true
         downloads = true
+        await calendar.startOver()
         countDone()
         await suggest()
         return true

@@ -87,6 +87,7 @@ struct ReadingView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Toggle("Download photos that are only in iCloud", isOn: $library.downloads).frame(minHeight: 44)
             }
+            CalendarSettings()
             if SharingModel.isSetUp { SharingSettings(sharing: library.sharing) }
             if library.skipped > 0 {
                 Text("\(library.skipped.formatted()) skipped this time, mostly because there's no copy on this device. I'll try them again.")

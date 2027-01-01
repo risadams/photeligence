@@ -25,7 +25,7 @@ New photos that fit an album you've made come back as another suggestion. It nev
 | [Describe it](describe.md) | Whatever you type, like “beach days with the dog” |
 | [Build a rule](rules.md) | Exactly who, where, when and what, and what to leave out |
 
-There's a fifth if you want it: [albums of people](faces.md). That one's off until you turn it on.
+There are two more if you want them: [albums of people](faces.md), and albums from [what's in your calendar](calendar.md). Those are off until you turn them on.
 
 While it's in there, it also finds [photos you have twice](duplicates.md).
 

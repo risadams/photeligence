@@ -45,7 +45,7 @@ struct Feed: View {
 
     private var albums: [Proposal] { library.proposals.filter { !$0.isStranger } }
     private var shown: [Proposal] { albums.filter { kind == nil || $0.kind == kind } }
-    private var kinds: [Proposal.Kind] { [.described, .trip, .place, .holiday, .activity, .person].filter { kind in albums.contains { $0.kind == kind } } }
+    private var kinds: [Proposal.Kind] { [.described, .trip, .event, .place, .holiday, .activity, .person].filter { kind in albums.contains { $0.kind == kind } } }
     private var answered: [LibraryModel.Settled] { library.dealtWith.filter { !($0.proposal.face != nil && $0.wentIn) }.reversed() }
 
     /// One across the page, then two rows of two, and round again. On its side, a phone fits four.
