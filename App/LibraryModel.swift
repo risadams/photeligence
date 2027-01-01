@@ -119,6 +119,11 @@ final class LibraryModel {
     /// download keeps failing would be tried again on every library change, for ever.
     private var tried: Set<String> = []
     private var triedFaces: Set<String> = []
+    private var triedSigns: Set<String> = []
+    /// Photos from around a holiday the model has no word for.
+    private var festive: [String: Set<Festival>] = [:]
+    /// How many of those were read before the app knew to look.
+    private var signsLeft = 0
     /// Refreshes overlap, and a slow one mustn't overwrite a newer one: that would bring back a
     /// proposal that was just approved.
     private var scanRound = 0
@@ -199,6 +204,7 @@ final class LibraryModel {
         }
         tried = []
         triedFaces = []
+        triedSigns = []
         duplicates.tryAgain()
         faces.checkContactAccess()
         await scan()
@@ -242,7 +248,7 @@ final class LibraryModel {
         // A photo that arrives while this is looking, along with what another device read from it, isn't gone.
         let (round, known, read) = (scanRound, book, Set(readings.keys).union(tagChanges.keys))
         do {
-            let (found, places) = try await Task.detached(priority: .userInitiated) {
+            let (found, places, festive) = try await Task.detached(priority: .userInitiated) {
                 let places = try known ?? PlaceBook()
                 let found = PhotoLibrary.allPhotos().compactMap { asset -> Photo? in
                     guard let date = asset.creationDate else { return nil }
@@ -251,10 +257,16 @@ final class LibraryModel {
                         id: asset.localIdentifier, date: date, spot: spot, place: spot.flatMap(places.place),
                         isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot))
                 }
-                return (found, places)
+                let times = Holidays.Times(found.map(\.date))
+                let festive = found.reduce(into: [String: Set<Festival>]()) { all, photo in
+                    let festivals = times.festivals(on: photo.date)
+                    if !festivals.isEmpty, !photo.isScreenshot { all[photo.id] = festivals }
+                }
+                return (found, places, festive)
             }.value
             guard round == scanRound else { return }
             photos = found
+            self.festive = festive
             book = places
         } catch {
             problem = "The list of place names didn't load. \(error.localizedDescription)"
@@ -761,7 +773,7 @@ final class LibraryModel {
         (readings, tagChanges, decisions, wishes) = ([:], [:], [], [])
         tagRound += 1
         (settled, made, proposals, lookalikes, kept) = ([], [], [], [], [:])
-        (tried, triedFaces, skipped) = ([], [], 0)
+        (tried, triedFaces, triedSigns, skipped) = ([], [], [], 0)
         decisionsLoaded = true
         engine = nil
         onlyWhileCharging = true
@@ -797,12 +809,20 @@ final class LibraryModel {
     private func needs(_ id: String) -> ReadingEngine.Needs {
         let reading = readings[id]
         // No point looking for faces where the reading, maybe from another device, found nobody.
-        return .init(reading: reading == nil, faces: faces.isOn && faces.looked[id] == nil && reading?.faces != 0)
+        return .init(
+            reading: reading == nil, faces: faces.isOn && faces.looked[id] == nil && reading?.faces != 0,
+            signs: reading.map { $0.isCheckedForSigns || $0.reading == nil } == true ? [] : festive[id] ?? [])
     }
 
     private func countDone() {
         done = photos.count { !needs($0.id).reading }
         facesDone = photos.count { !needs($0.id).faces }
+        signsLeft = photos.count { lacksSigns($0.id) }
+    }
+
+    private func lacksSigns(_ id: String) -> Bool {
+        let needs = needs(id)
+        return !needs.reading && !needs.signs.isEmpty && !triedSigns.contains(id)
     }
 
     /// One decision per proposal. Dated now, because the newest wins when devices disagree.
@@ -899,7 +919,7 @@ final class LibraryModel {
     }
 
     /// Not counting what failed since the app last came forward.
-    var hasWork: Bool { done + tried.count < total || facesDone + triedFaces.count < total }
+    var hasWork: Bool { done + tried.count < total || facesDone + triedFaces.count < total || signsLeft > 0 }
 
     private func updateReading() {
         waitingForPower = wantsReading && !hasPower
@@ -939,6 +959,7 @@ final class LibraryModel {
                 skipped = tried.count
             }
             if result.failed.faces { triedFaces.insert(result.id) }
+            if !result.failed.signs.isEmpty { triedSigns.insert(result.id) }
             let before = self.needs(result.id)
             guard round == started else { return }
             do {
@@ -949,12 +970,19 @@ final class LibraryModel {
                     readings[saved.id] = saved
                     sinceShare += 1
                 }
+                // Each device looks for these in what it already has, so they don't go to the others.
+                if let signs = result.signs, var known = readings[result.id] {
+                    known.add(signs: signs)
+                    try await log.add(known, round: started)
+                    guard round == started else { return }
+                    readings[known.id] = known
+                }
             } catch {
                 problem = "I can't save what I've read, so I've paused. \(error.localizedDescription)"
                 wantsReading = false
                 return
             }
-            guard result.saved != nil || result.faces != nil else { continue }
+            guard result.saved != nil || result.faces != nil || result.signs != nil else { continue }
             let after = self.needs(result.id)
             if before.reading, !after.reading { done += 1 }
             // Reading can settle this too, by finding nobody in the photo.
@@ -974,6 +1002,7 @@ final class LibraryModel {
             }
         }
         guard !Task.isCancelled else { return }
+        countDone()
         await suggest()
         isReading = false
         readingTask = nil
@@ -985,7 +1014,7 @@ final class LibraryModel {
     /// Mac is already doing that. Then an iPhone or iPad starts from the oldest and they meet in the middle.
     /// Faces are always newest first, because each device does all of its own.
     private func waitingAssets() async -> (toRead: [PHAsset], toCheck: [PHAsset]) {
-        let unread = Set(photos.lazy.map(\.id).filter { self.needs($0).reading }).subtracting(tried)
+        let unread = Set(photos.lazy.map(\.id).filter { self.needs($0).reading }).subtracting(tried), unsigned = Set(photos.lazy.map(\.id).filter(lacksSigns))
         let unchecked = Set(photos.lazy.map(\.id).filter { self.needs($0).faces }).subtracting(triedFaces)
         #if os(iOS)
         let oldestFirst = sharing.othersAreReading
@@ -994,15 +1023,17 @@ final class LibraryModel {
         #endif
         let finder = WishFinder(people: photosByName), asked = wishes.filter { !isAnswered($0) }, photos = photos
         return await Task.detached {
-            let calendar = Proposer.calendar
+            let times = Holidays.Times(photos.map(\.date))
             let wanted = asked.isEmpty ? [] : Set(photos.filter { photo in unread.contains(photo.id) && asked.contains { finder.couldFit($0.rules, build: $0.build, photo) } }.map(\.id))
             let newest = PhotoLibrary.allPhotos().reversed().filter { $0.creationDate != nil }
             let waiting = newest.filter { unread.contains($0.localIdentifier) }
             let first = waiting.filter { wanted.contains($0.localIdentifier) }
             let others = waiting.filter { !wanted.contains($0.localIdentifier) }
-            let festive = others.filter { Holidays.season(for: $0.creationDate!, calendar: calendar) != nil }
-            let rest = others.filter { Holidays.season(for: $0.creationDate!, calendar: calendar) == nil }
-            return (first + (oldestFirst ? (festive + rest).reversed() : festive + rest), newest.filter { unchecked.contains($0.localIdentifier) })
+            let festive = others.filter { times.contains($0.creationDate!) }
+            let rest = others.filter { !times.contains($0.creationDate!) }
+            // These have been read, and only take a moment.
+            let quick = newest.filter { unsigned.contains($0.localIdentifier) }
+            return (first + quick + (oldestFirst ? (festive + rest).reversed() : festive + rest), newest.filter { unchecked.contains($0.localIdentifier) })
         }.value
     }
 }

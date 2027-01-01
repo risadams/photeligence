@@ -10,7 +10,7 @@ enum WishWords {
     /// The way a word on the list is written. It has them all in lowercase.
     static func label(_ word: String) -> String {
         switch word {
-        case "christmas", "halloween", "easter", "thanksgiving": word.capitalized
+        case "christmas", "halloween", "easter", "thanksgiving", "hanukkah", "diwali", "eid", "lunar new year": word.capitalized
         default: word
         }
     }
@@ -229,6 +229,10 @@ enum WishWords {
         costume, dress-up, fancy dress: costumed, dressed as
         easter: easter egg, easter basket, easter bunny
         thanksgiving: roast turkey
+        hanukkah, chanukah, hanukah, chanukkah, hannukah: menorah, hanukkiah, dreidel
+        diwali, deepavali, divali: diya, rangoli, oil lamp, clay lamp
+        eid, eid al fitr, eid al adha, eid mubarak
+        lunar new year, chinese new year, spring festival, tet, seollal: lion dance, dragon dance, lion costume, dragon costume, dragon parade, red envelope, red lantern, chinese lantern
         wedding, marriage: bride, groom, wedding dress, wedding cake, bouquet
         graduation, graduate: cap and gown, graduation cap, diploma
         parade: marching band, float

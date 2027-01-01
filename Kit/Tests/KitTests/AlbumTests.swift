@@ -165,8 +165,8 @@ private func doing(_ activity: Activity, _ name: String, days: Int, perDay: Int,
     for (year, month, date) in [(2024, 3, 31), (2025, 4, 20), (2026, 4, 5), (2027, 3, 28), (2038, 4, 25)] {
         #expect(Holidays.easter(year, calendar) == calendar.date(from: DateComponents(year: year, month: month, day: date)))
     }
-    #expect(Holidays.season(for: day(2025, 4, 24), calendar: calendar)?.holiday == .easter)
-    #expect(Holidays.season(for: day(2025, 6, 1), calendar: calendar) == nil)
+    let times = Holidays.Times([day(2025, 4, 24), day(2025, 7, 1)], calendar: calendar)
+    #expect(times.contains(day(2025, 4, 24)) && !times.contains(day(2025, 7, 1)))
 }
 
 @Test func decisionsAreRemembered() throws {

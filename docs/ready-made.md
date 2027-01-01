@@ -17,13 +17,29 @@ It works out where home is from where you take photos on the most days, month by
 
 ## *Holidays*
 
-| Holiday | When it looks | What it needs |
+| Holiday | When it looks | What gives it away |
 | :--- | :--- | :--- |
-| Halloween | October 1 to November 1 | Four photos that look like it |
-| Christmas | November 15 to January 6 | Four photos that look like it |
-| Easter | Two weeks before, one week after | Four photos that look like it |
+| Lunar New Year | A week before, two weeks after | Lion and dragon dances, red envelopes, red lanterns |
+| Easter | Two weeks before, one week after | It looks like Easter |
+| Eid al-Fitr and Eid al-Adha | Three days before, a week after | The word “Eid” |
+| Halloween | October 1 to November 1 | It looks like Halloween |
+| Diwali | Ten days before, a week after | Rangolis, diyas |
+| Hanukkah | A few days either side | Menorahs |
+| Christmas | November 15 to January 6 | It looks like Christmas |
 
-A date isn't enough. The photo has to look the part. Photos from the day itself that don't are listed under **I'm not sure about**, in case you'd like the dirty dishes in there too.
+It knows which day the ones that move fall on each year.
+
+A date isn't enough. It takes four photos that look the part. Photos from the day itself that don't are listed under **I'm not sure about**, in case you'd like the dirty dishes in there too.
+
+A few things help it along:
+
+- **Writing counts.** “Happy Hanukkah” on a banner or “Eid Mubarak” over a street will do. It reads greetings in Arabic, Chinese, Hindi, Korean and Vietnamese too, but not in Hebrew yet.
+- **Candles need company.** One candle could be anything. On a day that also has a menorah or a rangoli, it's part of the holiday. The same goes for lanterns and fireworks.
+- **Your tags count.** [Tag photos](tags.md#tag-a-lot-at-once) “Diwali” or “Hanukkah” and they're in.
+
+> [!NOTE]
+> **Eid works differently**
+> Dinner at Eid looks like dinner, and it won't guess from what people are wearing or whether they're praying. So it goes by the word. One photo that says “Eid” is enough, and then it asks about the others from that day. If none of yours do, tag one.
 
 ## *Activities*
 

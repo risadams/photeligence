@@ -2,7 +2,7 @@
 
 Your own devices read your photos, and the app sends us nothing. It has no account, no ads and no trackers. Face matching stays off until you turn it on, and face data never leaves the device that made it.
 
-This is the privacy policy for Photeligence on iPhone, iPad and Mac. In effect from December 30, 2026.
+This is the privacy policy for Photeligence on iPhone, iPad and Mac. In effect from January 1, 2027.
 
 | What | On your device | In your own iCloud | Sent to us |
 | :--- | :--- | :--- | :--- |
@@ -19,7 +19,9 @@ Sharing between your devices is on from the start, and you can turn it off. “W
 
 **Your photos.** With your permission, the app looks through your photo library, apart from videos and hidden photos. It uses each photo's picture, size, date and location, and whether it's a screenshot. If a photo is only in iCloud, the app asks Photos to download it. You can turn that off.
 
-**Notes about each photo.** The app reads each photo with Apple's built-in model and smaller ones that come with the app. They all run on your device. For each photo it writes down one sentence saying what's in the picture, what kind of picture it is, what people are doing, the kind of place, the occasion, up to four things it can see, and how many faces there are. It counts faces even when face matching is off, but a count doesn't say whose they are. If the picture is a screenshot or a document, the sentence can mention what's on it.
+**Notes about each photo.** The app reads each photo with Apple's built-in model and smaller ones that come with the app. They all run on your device. For each photo it writes down one sentence saying what's in the picture, what kind of picture it is, what people are doing, the kind of place, the occasion, a few things it can see, and how many faces there are. It counts faces even when face matching is off, but a count doesn't say whose they are. If the picture is a screenshot or a document, the sentence can mention what's on it.
+
+**Signs of a holiday.** In photos taken around Lunar New Year, Eid, Diwali and Hanukkah, the app also looks for a few things that belong to them, such as a rangoli, and reads any writing in the picture to see whether it names the holiday. This happens on your device too. What it finds is added to the note as a tag, such as “rangoli” or “eid”. The rest of the writing isn't kept. It doesn't go by what people look like, what they wear or whether they're praying.
 
 **Your tags.** If you add a tag to a photo, take one off or say that a sentence is wrong, the app saves that next to its notes. It doesn't write tags into your photos.
 

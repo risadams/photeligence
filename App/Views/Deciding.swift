@@ -131,7 +131,10 @@ struct Doubts: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("I'm not sure about \(proposal.unsure.count)").font(.heading).accessibilityAddTraits(.isHeader)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) { title; Spacer(minLength: 12); all }
+                VStack(alignment: .leading, spacing: 6) { title; all }
+            }
             ForEach(proposal.unsure) { doubt in
                 HStack(spacing: 12) {
                     AssetImage(id: doubt.id, points: 84).frame(width: 84, height: 63).clipShape(.rect(cornerRadius: 6)).contentShape(.rect).looksCloser(doubt.id, among: proposal.unsure.map(\.id))
@@ -139,6 +142,20 @@ struct Doubts: View {
                     Button(draft.addedIn.contains(doubt.id) ? "Take out" : "Add") { draft.addedIn.formSymmetricDifference([doubt.id]) }.buttonStyle(.quiet)
                 }
             }
+        }
+    }
+
+    private var title: some View {
+        Text("I'm not sure about \(proposal.unsure.count)").font(.heading).accessibilityAddTraits(.isHeader)
+    }
+
+    /// For when there are more than anyone wants to tap one by one.
+    @ViewBuilder private var all: some View {
+        let ids = Set(proposal.unsure.map(\.id))
+        if ids.count > 3 {
+            let areIn = ids.isSubset(of: draft.addedIn)
+            Button(areIn ? "Take all out" : "Add all") { if areIn { draft.addedIn.subtract(ids) } else { draft.addedIn.formUnion(ids) } }
+                .buttonStyle(.quiet).accessibilityIdentifier("all doubts")
         }
     }
 }

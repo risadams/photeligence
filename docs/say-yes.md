@@ -25,7 +25,7 @@ Some photos get a list of their own, called **I'm not sure about**. Each says wh
 - “No location saved, but it's from the same days.”
 - “Right place, but it looks like a document. Do you want it?”
 
-They stay out unless you tap **Add**.
+They stay out unless you tap **Add**. On a longer list there's **Add all**.
 
 ## Not *this one*
 

@@ -120,7 +120,9 @@ public struct WishReading: Sendable, Equatable {
     private static let shortMonths = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
     private static let beforeTimes: Set<String> = ["in", "during", "last", "this", "since", "before", "until", "till", "from", "every", "each", "late", "early", "mid", "after", "past", "through", "between", "to"]
     /// Holidays are looked for in the picture too, so only the year next to them is used up. December's runs into January.
-    private static let holidays: [String: ClosedRange<Int>] = ["christmas": 11...13, "xmas": 11...13, "halloween": 10...11, "easter": 3...4, "thanksgiving": 11...11]
+    private static let holidays: [String: ClosedRange<Int>] = [
+        "christmas": 11...13, "xmas": 11...13, "halloween": 10...11, "easter": 3...4, "thanksgiving": 11...11, "diwali": 10...11, "deepavali": 10...11, "hanukkah": 11...13, "chanukah": 11...13,
+    ]
 
     /// A stretch of the year. Months can run past 12, into the next one.
     private struct Season {
@@ -376,11 +378,12 @@ public struct WishReading: Sendable, Equatable {
         if rules.isEmpty, unused.isEmpty, doubtful.count == 1 { rules = [.shows(doubtful[0].plain)] } else { unused += doubtful.map(\.text) }
     }
 
-    private static let capitals: Set<String> = ["christmas", "xmas", "halloween", "easter", "thanksgiving", "santa", "lego", "tv", "bbq", "rv", "pc", "suv", "jeep"]
+    private static let capitals: Set<String> = ["christmas", "xmas", "halloween", "easter", "thanksgiving", "diwali", "deepavali", "hanukkah", "chanukah", "eid", "tet", "santa", "lego", "tv", "bbq", "rv", "pc", "suv", "jeep"]
 
     private mutating func add(_ range: Range<Int>, _ color: Token?, _ isWithout: Bool, _ isOr: Bool) {
-        // In the owner's own words, though a capital that only starts the sentence goes.
-        let words = tokens[range].map { token in token.isCapital && !Self.capitals.contains(token.plain) ? token.raw.lowercased() : token.raw }
+        // In the owner's own words, though a capital that only starts the sentence goes. Lunar New Year and Eid al-Fitr are names.
+        let isName = range.count > 1 && ["lunar new year", "chinese new year", "eid al fitr", "eid al adha", "eid mubarak"].contains(tokens[range].map(\.plain).joined(separator: " "))
+        let words = tokens[range].map { token in token.isCapital && !isName && !Self.capitals.contains(token.plain) ? token.raw.lowercased() : token.raw }
         let name = ([color?.plain].compactMap(\.self) + words).joined(separator: " ")
         if isOr, !isWithout, case .shows(let other)? = rules.last { rules[rules.count - 1] = .shows("\(other) or \(name)"); return }
         rules.append(isWithout ? .without(name) : .shows(name))

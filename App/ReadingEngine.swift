@@ -11,6 +11,8 @@ struct ReadingEngine: Sendable {
     struct Needs: Sendable {
         var reading: Bool
         var faces: Bool
+        /// Holidays from around when it was taken that the model has no word for. Empty once their signs have been looked for.
+        var signs: Set<Festival> = []
     }
 
     private enum Job { case read, faces }
@@ -28,6 +30,8 @@ struct ReadingEngine: Sendable {
         var id: String
         var saved: SavedReading?
         var faces: PhotoFaces?
+        /// For a photo that was read before the app knew these holidays. Nil if they weren't looked for.
+        var signs: [String]?
         /// What couldn't be done this time, for a reason that may pass.
         var failed = Needs(reading: false, faces: false)
     }
@@ -53,7 +57,8 @@ struct ReadingEngine: Sendable {
                         group.addTask {
                             let needs = await needs(asset.localIdentifier)
                             return switch job {
-                            case .read: (job, needs.reading ? await read(asset, download: download) : Result(id: asset.localIdentifier))
+                            case .read where needs.reading: (job, await read(asset, signs: needs.signs, download: download))
+                            case .read: (job, needs.signs.isEmpty ? Result(id: asset.localIdentifier) : await findSigns(asset, needs.signs, download: download))
                             case .faces: (job, needs.faces ? await findFaces(asset, download: download) : Result(id: asset.localIdentifier))
                             }
                         }
@@ -72,12 +77,25 @@ struct ReadingEngine: Sendable {
         }
     }
 
-    private func read(_ asset: PHAsset, download: Bool) async -> Result {
+    private func read(_ asset: PHAsset, signs: Set<Festival>, download: Bool) async -> Result {
         var result = Result(id: asset.localIdentifier)
-        if let image = await PhotoLoader.image(asset, maxPixels: PhotoLoader.pixels, download: download).image {
+        if let image = await PhotoLoader.image(asset, maxPixels: signs.isEmpty ? PhotoLoader.pixels : PhotoReader.signPixels, download: download).image {
             result.saved = await describe(PhotoLoader.shrink(image), id: result.id)
+            if result.saved != nil, !signs.isEmpty {
+                if let found = try? await reader.reader.signs(of: signs, in: image) { result.saved?.add(signs: found) } else { result.failed.signs = signs }
+            }
         }
         result.failed.reading = result.saved == nil
+        return result
+    }
+
+    /// Takes a tenth of a second or two, where reading the photo again would take a few.
+    private func findSigns(_ asset: PHAsset, _ signs: Set<Festival>, download: Bool) async -> Result {
+        var result = Result(id: asset.localIdentifier)
+        if let image = await PhotoLoader.image(asset, maxPixels: PhotoReader.signPixels, download: download).image {
+            result.signs = try? await reader.reader.signs(of: signs, in: image)
+        }
+        if result.signs == nil { result.failed.signs = signs }
         return result
     }
 

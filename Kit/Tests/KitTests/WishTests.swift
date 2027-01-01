@@ -63,6 +63,15 @@ private func find(_ words: String, _ photos: [Photo], people: [String: Set<Strin
     #expect(reading("beach, not in 2024").rules == [.shows("beach")] && reading("beach, not in 2024").unused == ["not 2024"])
 }
 
+@Test func knowsTheHolidaysThatMove() {
+    #expect(labels("last Hanukkah") == ["Hanukkah 2025", "Hanukkah"] && period("Hanukkah 2024")?.last == 2025 * 12 + 1)
+    #expect([period("last Diwali")?.first, period("last Diwali")?.last] == months((2026, 10), (2026, 11)))
+    #expect(labels("Lunar New Year 2026") == ["2026", "Lunar New Year"] && labels("Eid 2025") == ["2025", "Eid"])
+    #expect(reading("photos of Eid").rules == [.shows("Eid")], "Not someone called Eid")
+    let photos = [photo("a", "A lit menorah in a window."), photo("b", "A red envelope and two oranges."), photo("c", "A candle on a cake.")]
+    #expect(find("Hanukkah", photos).sure == ["a"] && find("Chinese New Year", photos).sure == ["b"])
+}
+
 @Test func neverAddsWhatWasNotWritten() {
     #expect(reading("").rules.isEmpty)
     #expect(labels("coffee") == ["coffee"])

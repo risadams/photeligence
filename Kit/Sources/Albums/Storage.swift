@@ -8,12 +8,24 @@ public struct SavedReading: Codable, Sendable, Equatable {
     /// Set when the model won't read this photo, so it isn't tried forever.
     public var failure: ReadFailure?
     public var faces: Int
+    /// Whether it's been searched for signs of holidays the model has no word for. Only photos from around then are, and
+    /// ones read by an older version of the app haven't been.
+    private var signsChecked: Bool?
+    public var isCheckedForSigns: Bool { signsChecked ?? false }
 
     public init(id: String, reading: PhotoReading?, failure: ReadFailure? = nil, faces: Int = 0) {
         self.id = id
         self.reading = reading
         self.failure = failure
         self.faces = faces
+    }
+
+    /// Signs are tags like any other, so they can be searched for, described and taken off.
+    public mutating func add(signs: [String]) {
+        signsChecked = true
+        guard var new = reading else { return }
+        new.things += signs.filter { !new.things.contains($0) }
+        reading = new
     }
 }
 
