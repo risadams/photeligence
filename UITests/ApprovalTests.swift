@@ -117,6 +117,35 @@ final class ApprovalTests: XCTestCase {
         snap(app, "19 afterwards")
     }
 
+    /// The wall once stayed as wide as it was without the sidebar, which pushed half of the sidebar off the screen.
+    func testTheSidebarComesBackWhole() throws {
+        let app = XCUIApplication()
+        try XCTSkipUnless(app.isPad, "An iPhone has no sidebar")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        app.start()
+        let card = app.element("proposal"), row = app.buttons["sidebar Proposals"]
+        XCTAssertTrue(card.waitForExistence(timeout: 60))
+        if app.buttons["Show the sidebar"].exists { app.buttons["Show the sidebar"].tap() }
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        let before = (row.frame, card.frame)
+        for _ in 0..<2 {
+            app.buttons["Hide the sidebar"].tap()
+            XCTAssertTrue(row.waitForNonExistence(timeout: 10))
+            XCTAssertLessThan(card.frame.minX, before.1.minX, "The wall takes the room")
+            app.buttons["Show the sidebar"].tap()
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+            XCTAssertEqual(row.frame, before.0)
+            XCTAssertEqual(card.frame, before.1)
+        }
+        // Turning it makes the wall narrower too.
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertEqual(row.frame.minX, before.0.minX)
+        XCTAssertLessThanOrEqual(card.frame.maxX, app.frame.maxX)
+        snap(app, "20 sidebar")
+    }
+
     /// Run this one where a trip was approved and more photos from it have arrived since.
     func testAddsMoreToAnApprovedAlbum() {
         let app = XCUIApplication()

@@ -34,7 +34,9 @@ struct Wall: View {
                 if width > 0, !albums.isEmpty { cards }
                 if !answered.isEmpty { answers }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // The cards are as wide as the last measurement says. Without the zero, they'd hold the wall open at that width, and when
+            // the sidebar came back there'd be no room for it.
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .padding(EdgeInsets(top: 0, leading: 40, bottom: 44, trailing: 40))
         }
