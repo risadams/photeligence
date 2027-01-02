@@ -114,6 +114,13 @@ private func photo(_ id: String, day: Int) -> Photo {
     for photo in photos { try await store.add(photo, round: 0) }
     #expect(await store.load().photos == ["a": photos[0], "b": photos[1]])
     #expect(try folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+    // If that's ever lost, the next save puts it back.
+    var (again, values) = (folder, URLResourceValues())
+    values.isExcludedFromBackup = false
+    try again.setResourceValues(values)
+    try await store.add(photos[0], round: 0)
+    again.removeAllCachedResourceValues()
+    #expect(try again.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
     try await store.replace(with: [PhotoFaces(id: "a", faces: [])], round: 1)
     #expect(try String(contentsOf: folder.appending(path: "faces-v1.jsonl"), encoding: .utf8).contains("print") == false)
     try await store.deleteEverything(round: 2)

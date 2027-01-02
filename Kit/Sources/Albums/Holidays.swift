@@ -125,9 +125,11 @@ public enum Holidays {
     /// Every season that has one of these dates in it. They must be sorted.
     static func seasons(_ dates: [Date], _ calendar: Calendar) -> [Season] {
         guard let first = dates.first, let last = dates.last else { return [] }
-        // Christmas runs into January, and an Eid in January starts in December.
-        let years = calendar.component(.year, from: first) - 1...calendar.component(.year, from: last) + 1
-        return years.flatMap { year -> [Season] in
+        // Christmas runs into January, and an Eid in January starts in December. No camera writes a year outside these, but a photo's
+        // date can be anything.
+        let (from, to) = (max(1, Proposer.year(of: first, calendar) - 1), min(9999, Proposer.year(of: last, calendar) + 1))
+        guard from <= to else { return [] }
+        return (from...to).flatMap { year -> [Season] in
             // A camera with a dead battery thinks it's 1970, so there can be decades with nothing in them.
             guard let start = calendar.date(from: DateComponents(year: year - 1, month: 12, day: 1)), let end = calendar.date(from: DateComponents(year: year + 1, month: 2, day: 1)),
                   !dates.within(start..<end).isEmpty else { return [] }

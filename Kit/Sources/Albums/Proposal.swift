@@ -154,6 +154,13 @@ public enum Proposer {
         return calendar
     }
 
+    /// The year, going down past zero for dates from before the year 1. A calendar counts those years backwards, so by its own
+    /// count 5000 BC comes after this year. Photos keeps any date another app gives a photo, however odd.
+    public static func year(of date: Date, _ calendar: Calendar = Self.calendar) -> Int {
+        let parts = calendar.dateComponents([.era, .year], from: date), year = parts.year ?? 1
+        return parts.era == 0 ? 1 - year : year
+    }
+
     /// Everything worth suggesting now, given what the owner already decided.
     /// - Parameters:
     ///   - people: Made by the Faces module, when the owner has face matching on.

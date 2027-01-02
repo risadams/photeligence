@@ -135,6 +135,20 @@ func holidaysThatMoveFallWhereTheyShould(_ holiday: Holiday, _ dates: [(Int, Int
     #expect(PhotoTags(back.reading).has("rangoli"))
 }
 
+/// Another app can add a photo with any date it likes. One from 5000 BC used to stop the app each time it was opened.
+@Test func datesNoCameraWouldWriteAreHarmless() {
+    func before(_ year: Int) -> Date { calendar.date(from: DateComponents(era: 0, year: year, month: 6, day: 1))! }
+    #expect([before(3000), before(1), day(1, 6, 1), day(2026, 6, 1)].map { Proposer.year(of: $0, calendar) } == [-2999, 0, 1, 2026])
+    let odd = [before(200_000), before(5000), before(2030), before(1), day(1, 6, 1), day(9999, 12, 31), day(200_000, 1, 1)] + [1e300, -1e300, .infinity, -.infinity].map(Date.init(timeIntervalSinceReferenceDate:))
+    for date in odd {
+        let times = Holidays.Times([date, day(2026, 10, 31)], calendar: calendar)
+        #expect(times.contains(day(2026, 10, 31)) && !times.contains(date) || date == day(9999, 12, 31), "\(date.timeIntervalSinceReferenceDate)")
+        _ = Holidays.Times([date], calendar: calendar)
+        let photos = [photo("odd", date, "A cat.")] + four("h", day(2026, 10, 31), "A pumpkin.", [], .halloween)
+        #expect(Proposer.proposals(for: photos, calendar: calendar).contains { $0.title == "Halloween 2026" }, "\(date.timeIntervalSinceReferenceDate)")
+    }
+}
+
 @Test func lookingForHolidaysIsQuick() {
     // Twenty years of photos, and one from a camera that thinks it's 1904.
     let photos = [photo("odd", day(1904, 1, 1), "A cat.")] + (0..<100_000).map { photo("\($0)", day(2006, 1, 1).addingTimeInterval(Double($0) * 6300), "A candle on a table next to a lantern.", ["candle", "table"]) }

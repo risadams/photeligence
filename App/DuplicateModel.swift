@@ -26,6 +26,7 @@ final class DuplicateModel {
     @ObservationIgnored private let store: LookStore
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var goesAgain = false
+    @ObservationIgnored private var saving: Task<Void, Never>?
     /// No copy of these on this device. Not tried again until the app next comes forward.
     @ObservationIgnored private var missing: Set<String> = []
     /// The same for the bigger ones, and whether iCloud was asked too.
@@ -75,6 +76,15 @@ final class DuplicateModel {
         await stop()
         (looks, same, takes, facts, missing, missingClose, unseen, hasCompared) = ([:], [], [:], [:], [], [:], 0, false)
         seconds = Duplicates.windows[0]
+        // With nothing left to save no other starts, and one that's under way mustn't land after the folder is deleted.
+        await saving?.value
+    }
+
+    /// Photos deleted or hidden since shouldn't leave anything behind, even while there's no looking for duplicates.
+    func keepOnly(_ photos: Set<String>) async {
+        guard !photos.isEmpty, looks.keys.contains(where: { !photos.contains($0) }) else { return }
+        looks = looks.filter { photos.contains($0.key) }
+        await save()
     }
 
     private func look() async {
@@ -107,9 +117,14 @@ final class DuplicateModel {
     }
 
     private func save() async {
-        let (store, looks) = (store, looks)
-        // Not worth a word if it fails: it only means looking again next time.
-        await Task.detached(priority: .utility) { try? store.save(looks) }.value
+        let (store, looks, before) = (store, looks, saving)
+        // Not worth a word if it fails: it only means looking again next time. One at a time, so an older list can't land on a newer one.
+        let task = Task.detached(priority: .utility) {
+            await before?.value
+            try? store.save(looks)
+        }
+        saving = task
+        await task.value
     }
 
     /// What could be made of each photo. Ones where that's nothing are left out.

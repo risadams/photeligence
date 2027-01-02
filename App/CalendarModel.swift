@@ -86,7 +86,7 @@ final class CalendarModel {
         guard isOn, access == .allowed else { return [] }
         let calendar = Proposer.calendar
         // A camera with a dead battery thinks it's 1970. Nobody's calendar goes back that far.
-        let end = calendar.component(.year, from: min(last, .now)), start = max(calendar.component(.year, from: first), end - 40)
+        let end = Proposer.year(of: min(last, .now), calendar), start = max(Proposer.year(of: first, calendar), end - 40)
         guard start <= end else { return [] }
         if loading?.years != start...end {
             let (years, leftOut) = (start...end, leftOut)

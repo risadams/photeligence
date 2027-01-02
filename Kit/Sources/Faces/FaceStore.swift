@@ -69,8 +69,8 @@ public actor FaceStore {
     }
 
     private func prepare() throws {
-        guard !FileManager.default.fileExists(atPath: folder.path) else { return }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Every time, and not only when the folder is made. If this failed once, nothing else would notice.
         var folder = folder
         var values = URLResourceValues()
         values.isExcludedFromBackup = true

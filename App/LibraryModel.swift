@@ -297,6 +297,7 @@ final class LibraryModel {
         guard PhotoLibrary.access == .full, !photos.isEmpty else { return }
         let here = Set(photos.map(\.id)), gone = read.subtracting(here)
         await faces.keepOnly(here)
+        await duplicates.keepOnly(here)
         guard !gone.isEmpty else { return }
         do {
             // iCloud first. If anything goes wrong they're still in the log, so the next look finds them again.
