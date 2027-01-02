@@ -69,12 +69,15 @@ public struct Lookalikes: Identifiable, Sendable, Equatable {
         return going.union(rest.filter { $0 != stays && facts[$0]?.isFavorite == false })
     }
 
-    /// The one to keep: a favorite, or else the biggest, or else the one with the most to lose. With nothing between them, the first.
+    /// The one to keep: the one with the highest resolution. Where that's the same, a favorite, or else the one with the most to lose.
+    /// With nothing between them, the first.
     public static func best(of photos: [String], _ facts: [String: Facts]) -> String? {
-        // Sizes that are close count as equal, or a few pixels would beat an album.
+        let most = Double(photos.compactMap { facts[$0]?.pixels }.max() ?? 0)
         func rank(_ id: String) -> [Double] {
             guard let facts = facts[id] else { return [] }
-            return [facts.isFavorite ? 1 : 0, (log2(Double(max(1, facts.pixels))) * 4).rounded(), facts.isLive ? 1 : 0, facts.albums.isEmpty ? 0 : 1, facts.isEdited ? 1 : 0]
+            // Saving a photo again can shave off a few pixels, and those shouldn't beat an album.
+            let isFull = Double(facts.pixels) >= most * 0.98
+            return [isFull ? 1 : 0, facts.isFavorite ? 1 : 0, facts.isLive ? 1 : 0, facts.albums.isEmpty ? 0 : 1, facts.isEdited ? 1 : 0, Double(facts.pixels)]
         }
         return photos.reduce(nil) { best, next in best.map { rank($0).lexicographicallyPrecedes(rank(next)) ? next : $0 } ?? next }
     }

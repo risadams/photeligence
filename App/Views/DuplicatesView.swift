@@ -35,7 +35,7 @@ struct DuplicatesView: View {
                         .foregroundStyle(Color.inkMute).accessibilityIdentifier("no duplicates")
                 }
                 section("The same photo, more than once", "I've selected the spare copies and kept the best one. \(tap) a photo to change that.", "copies", library.lookalikes.filter(\.isMarked))
-                section("Nearly the same", "You'd know better than me which of these is the good one. \(tap) the ones you don't need, or select them all and I'll keep a favorite or the biggest from each set.", "takes", library.lookalikes.filter { !$0.isMarked && !$0.isText })
+                section("Nearly the same", "You'd know better than me which of these is the good one. \(tap) the ones you don't need, or select them all and I'll keep the biggest from each set, and any favorites.", "takes", library.lookalikes.filter { !$0.isMarked && !$0.isText })
                 section("Check these for words", "Two screenshots or two letters can look alike and say different things, and I'd miss it. A pale photo can end up here too.", "pages", library.lookalikes.filter { !$0.isMarked && $0.isText })
             }
             .frame(maxWidth: 1100, alignment: .leading)

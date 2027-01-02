@@ -14,7 +14,7 @@ On an iPhone, **Duplicates** turns up near the top of **Proposals** when there a
 | **The same photo, more than once** | Keeps the best copy and selects the others for you |
 | **Nearly the same**: a few taken within a minute, or one that's been edited | Selects nothing. You'd know better which is the good one |
 
-The best copy is your favorite, if you've marked one. If not, it's the biggest. If they're the same size, it's the one with more to lose, like a Live Photo or one that's in an album. It never selects a favorite.
+The best copy is the one with the highest resolution. If they're the same size, it's your favorite, or else the one with more to lose, like a Live Photo or one that's in an album. It never selects a favorite. So if your favorite is a smaller copy, it and the biggest one both stay.
 
 Tap a photo to select it, or to keep it after all. One always stays. To hold on to all of them, tap **Keep both**, and it won't ask again unless another one turns up.
 

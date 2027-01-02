@@ -139,7 +139,12 @@ private func page(_ word: Int, width: Int = 600, height: Int = 800, bubbles: Boo
     let (big, small) = (Facts(width: 4032, height: 3024), Facts(width: 1600, height: 1200))
     #expect(marked(["a": small, "b": big]) == ["a"], "The biggest stays")
     #expect(marked(["a": big, "b": big, "c": big]) == ["b", "c"], "With nothing between them, the first stays")
-    #expect(marked(["a": big, "b": .init(width: 1600, height: 1200, isFavorite: true)]) == ["a"], "A favorite stays whatever its size")
+    #expect(marked(["a": .init(width: 3800, height: 2850), "b": big]) == ["a"], "Even when there's not much in it")
+    #expect(marked(["a": .init(width: 3800, height: 2850, isLive: true, albums: ["Wedding"]), "b": big]) == ["a"], "And whatever else the small one has")
+    #expect(marked(["a": .init(width: 4030, height: 3022), "b": big]) == ["a"])
+    #expect(marked(["a": big, "b": .init(width: 1600, height: 1200, isFavorite: true)]) == [], "The big one always stays, and a favorite is never marked")
+    #expect(marked(["a": big, "b": .init(width: 1600, height: 1200, isFavorite: true), "c": small]) == ["c"])
+    #expect(marked(["a": big, "b": .init(width: 4032, height: 3024, isFavorite: true)]) == ["a"], "At the same size, the favorite stays")
     #expect(marked(["a": .init(width: 10, height: 10, isFavorite: true), "b": .init(width: 10, height: 10, isFavorite: true)]) == [])
     #expect(marked(["a": big, "b": .init(width: 4030, height: 3022, albums: ["Wedding"])]) == ["a"], "A few pixels don't beat an album")
     #expect(marked([:]) == [])
@@ -174,7 +179,7 @@ private func page(_ word: Int, width: Int = 600, height: Int = 800, bubbles: Boo
 
 @Test func selectingThemAllLeavesOne() {
     typealias Facts = Lookalikes.Facts
-    let same = Facts(width: 4032, height: 3024), favorite = Facts(width: 1600, height: 1200, isFavorite: true)
+    let same = Facts(width: 4032, height: 3024), favorite = Facts(width: 4032, height: 3024, isFavorite: true)
     let takes = Lookalikes(photos: ["a", "b", "c"], copies: [], first: start, last: start)
     let alike = ["a": same, "b": same, "c": same]
     #expect(takes.lettingGoOfMost([], alike) == ["b", "c"], "With nothing between them, the first stays")
@@ -184,6 +189,7 @@ private func page(_ word: Int, width: Int = 600, height: Int = 800, bubbles: Boo
     #expect(takes.lettingGoOfMost([], ["a": same, "b": favorite, "c": same]) == ["a", "c"], "The favorite stays")
     #expect(takes.lettingGoOfMost([], ["a": same, "b": favorite, "c": favorite]) == ["a"], "So do two of them")
     #expect(takes.lettingGoOfMost(["b"], ["a": same, "b": favorite, "c": same]) == ["b", "c"], "Unless the owner chose one")
+    #expect(takes.lettingGoOfMost([], ["a": same, "b": .init(width: 1600, height: 1200, isFavorite: true), "c": same]) == ["c"], "A small favorite stays, and so does a big one")
     #expect(takes.lettingGoOfMost([], [:]) == [], "It could be a favorite, for all it knows")
 }
 
