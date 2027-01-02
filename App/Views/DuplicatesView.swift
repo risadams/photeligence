@@ -1,8 +1,8 @@
 import Albums
 import SwiftUI
 
-/// Photos that are in the library more than once, or nearly. The owner picks the ones they don't need, and those go into
-/// an album for them to delete in Photos.
+/// Photos that are in the library more than once, and on a list of their own, several tries at one shot. The owner picks the ones
+/// they don't need, and those go into an album for them to delete in Photos.
 struct DuplicatesView: View {
     var margin: CGFloat = 40
     var smallest: CGFloat = 170
@@ -14,6 +14,11 @@ struct DuplicatesView: View {
     /// The extras in each set, where the owner has changed what was selected.
     @State private var chosen: [String: Set<String>] = [:]
     @State private var isWorking = false
+    /// Which list the owner asked for. Until then, whichever has something in it.
+    @State private var picked: Lookalikes.Kind?
+
+    private var kind: Lookalikes.Kind { picked ?? (library.lookalikes.isEmpty && !library.takes.isEmpty ? .takes : .same) }
+    private var sets: [Lookalikes] { kind == .same ? library.lookalikes : library.takes }
 
     var body: some View {
         ScrollView {
@@ -26,17 +31,17 @@ struct DuplicatesView: View {
                 if let item = library.outcome(of: Decision.extras), library.made.contains(where: { $0.isExtras && $0.count > 0 }) { outcome(item) }
                 if let progress = library.duplicates.progress {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Comparing your photos").foregroundStyle(Color.inkSoft)
+                        Text(progress.isClose ? "Looking closer at the ones that may be the same" : "Comparing your photos").foregroundStyle(Color.inkSoft)
                         ProgressLine(done: progress.done, total: progress.total)
                     }
                     .frame(maxWidth: 420)
-                } else if library.lookalikes.isEmpty {
-                    Text(nothing)
-                        .foregroundStyle(Color.inkMute).accessibilityIdentifier("no duplicates")
                 }
-                section("The same photo, more than once", "I've selected the spare copies and kept the best one. \(tap) a photo to change that.", "copies", library.lookalikes.filter(\.isMarked))
-                section("Nearly the same", "You'd know better than me which of these is the good one. \(tap) the ones you don't need, or select them all and I'll keep the biggest from each set, and any favorites.", "takes", library.lookalikes.filter { !$0.isMarked && !$0.isText })
-                section("Check these for words", "Two screenshots or two letters can look alike and say different things, and I'd miss it. A pale photo can end up here too.", "pages", library.lookalikes.filter { !$0.isMarked && $0.isText })
+                if library.duplicates.hasCompared || !(library.lookalikes.isEmpty && library.takes.isEmpty) {
+                    lists
+                    if kind == .same { same } else { takes }
+                } else if library.duplicates.progress == nil {
+                    Text(library.wantsReading ? "Comparing your photos." : "I look for these while I'm reading, and reading is paused.").foregroundStyle(Color.inkMute)
+                }
             }
             .frame(maxWidth: 1100, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -52,11 +57,59 @@ struct DuplicatesView: View {
     private let tap = "Tap"
     #endif
 
-    private var nothing: String {
-        if !library.wantsReading { return "I look for these while I'm reading, and reading is paused." }
-        if !library.duplicates.hasCompared { return "Comparing your photos." }
-        return library.duplicates.found.isEmpty ? "Nothing's in here twice." : "You've been through them all. If more turn up, they'll be here."
+    // MARK: Lists
+
+    private var lists: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 2) {
+                FilterPill(name: "Look the same", count: library.lookalikes.count { !library.isKept($0) }, isOn: kind == .same) { picked = .same }.accessibilityIdentifier("show same")
+                FilterPill(name: "Taken seconds apart", count: library.takes.count { !library.isKept($0) }, isOn: kind == .takes) { picked = .takes }.accessibilityIdentifier("show takes")
+            }
+        }
+        .scrollIndicators(.hidden)
+        // Lines the word up with the page, not the shape behind it.
+        .contentMargins(.horizontal, margin - 12, for: .scrollContent)
+        .padding(.horizontal, -margin)
+        .padding(.bottom, -14)
     }
+
+    @ViewBuilder private var same: some View {
+        let sure = sets.filter(\.isMarked), unsure = sets.filter { !$0.isMarked }
+        section(nil, "I keep the one with the highest resolution, and I've selected the rest. \(tap) a photo to change that.", "copies", sure)
+        section(sure.isEmpty ? nil : "Check these yourself", "They look the same, but something may set them apart, like an edit, a favorite, or a word I'd miss. So I haven't selected any.", "unsure", unsure)
+        if sets.isEmpty { Text(library.duplicates.same.isEmpty ? "Nothing's in here twice." : "You've been through them all. If more turn up, they'll be here.").foregroundStyle(Color.inkMute).accessibilityIdentifier("no duplicates") }
+        if library.duplicates.unseen > 0, library.duplicates.progress == nil {
+            Text("\(library.duplicates.unseen.formatted()) more may look the same as another, but they're only in iCloud. \(!library.downloads ? "I can check them if you let me download what's only in iCloud." : library.hasPower ? "I'll try again next time you open the app." : "I'll check them while it's charging.")")
+                .font(.small).foregroundStyle(Color.inkMute).accessibilityIdentifier("unseen")
+        }
+    }
+
+    @ViewBuilder private var takes: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text("Up to")
+                Menu {
+                    Picker("How far apart", selection: Binding(get: { library.duplicates.seconds }, set: { seconds in Task { await library.allowTakes(within: seconds) } })) {
+                        ForEach(Duplicates.windows, id: \.self) { Text(Self.time($0)).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    HStack(spacing: 5) { Text(Self.time(library.duplicates.seconds)); Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .medium)) }
+                        .foregroundStyle(Color.rose).frame(minHeight: 44).contentShape(.rect)
+                }
+                .buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityIdentifier("seconds apart")
+                // There's no room for it in big text, and the name of the list says it too.
+                if !textSize.isAccessibilitySize { Text("apart") }
+            }
+            .font(.heading)
+            if sets.isEmpty { Text("Nothing was taken that close together. Try a longer time.").foregroundStyle(Color.inkMute).accessibilityIdentifier("no takes") }
+        }
+        // It belongs to what's right under it.
+        .padding(.bottom, sets.isEmpty ? 0 : -30)
+        section(nil, "These aren't copies, so which to keep is up to you. \(tap) the ones you don't need, or select them all and I'll keep one from each set, and any favorites.", "takes", sets)
+    }
+
+    private static func time(_ seconds: Int) -> String { Duration.seconds(seconds).formatted(.units(allowed: [.minutes, .seconds], width: .wide)) }
 
     // MARK: Choosing
 
@@ -64,7 +117,8 @@ struct DuplicatesView: View {
         library.isKept(set) ? [] : set.lettingGo(of: chosen[set.id] ?? set.extras, library.duplicates.facts)
     }
 
-    private var count: Int { library.lookalikes.reduce(0) { $0 + extras(in: $1).count } }
+    /// On the list that's showing. What's selected on the other one waits there.
+    private var count: Int { sets.reduce(0) { $0 + extras(in: $1).count } }
 
     /// One always stays. Marking the last one that would keeps another instead, so with two photos a tap swaps them.
     private func toggle(_ photo: String, in set: Lookalikes) {
@@ -79,13 +133,15 @@ struct DuplicatesView: View {
 
     // MARK: Sets
 
-    @ViewBuilder private func section(_ title: String, _ note: String, _ name: String, _ sets: [Lookalikes]) -> some View {
+    @ViewBuilder private func section(_ title: String?, _ note: String, _ name: String, _ sets: [Lookalikes]) -> some View {
         if !sets.isEmpty {
             let open = sets.filter { !library.isKept($0) }, most = open.map { (set: $0.id, extras: $0.lettingGoOfMost(extras(in: $0), library.duplicates.facts)) }
             let all = most.reduce(0) { $0 + $1.extras.count }, isAll = all == open.reduce(0) { $0 + extras(in: $1).count }
             VStack(alignment: .leading, spacing: 4) {
-                Color.paperEdge.frame(height: 1).padding(.bottom, 14)
-                Text(title).font(.title).accessibilityAddTraits(.isHeader)
+                if let title {
+                    Color.paperEdge.frame(height: 1).padding(.bottom, 14)
+                    Text(title).font(.title).accessibilityAddTraits(.isHeader)
+                }
                 Text(note).foregroundStyle(Color.inkSoft)
                 // One is quicker to tap.
                 if all > 1 {
@@ -179,10 +235,12 @@ struct DuplicatesView: View {
     private var decision: some View {
         VStack(spacing: 2) {
             Button(library.made.contains(where: \.isExtras) ? "Add \(count.formatted()) to the album of extras" : "Put \(count.formatted()) extra\(count == 1 ? "" : "s") in an album") {
-                let answers = library.lookalikes.map { (set: $0, extras: extras(in: $0)) }.filter { !$0.extras.isEmpty }
+                let answers = sets.map { (set: $0, extras: extras(in: $0)) }.filter { !$0.extras.isEmpty }
+                // Once this list is done, it shouldn't jump to the other.
+                picked = kind
                 act {
                     await library.setAside(answers)
-                    chosen = [:]
+                    for answer in answers { chosen[answer.set.id] = nil }
                 }
             }
             #if os(iOS)
@@ -230,12 +288,16 @@ extension Lookalikes {
     /// How they come to be alike.
     var story: String {
         let apart = last.timeIntervalSince(first)
-        if isText, hasCopies { return photos.count == 2 ? "Two that look the same." : "\(photos.count.formatted()) that look the same." }
-        if copies.contains(where: { $0.count == photos.count }) { return photos.count == 2 ? "Saved twice." : "Saved \(photos.count.formatted()) times." }
-        if hasCopies { return "Some are copies, and some are nearly the same." }
-        // Longer than takes can be apart, so the same picture with something done to it.
-        guard apart < 60 * Double(photos.count) else { return "The same picture, changed a little." }
-        guard apart >= 1 else { return "Taken in the same second." }
+        if kind == .same {
+            if copies.contains(where: { $0.count == photos.count }) { return photos.count == 2 ? "Saved twice." : "Saved \(photos.count.formatted()) times." }
+            switch doubt {
+            case .words: return "There may be words in these, and one could have changed."
+            case .moments: return "Some were taken seconds apart, so they may not be copies."
+            case nil: break
+            }
+            return hasCopies ? "Some are copies, and some look edited." : "The same picture, but the light or color is different."
+        }
+        guard apart >= 1 else { return "\(photos.count.formatted()) taken in the same second." }
         let time = Duration.seconds(apart.rounded()).formatted(.units(allowed: [.minutes, .seconds], width: .wide))
         return photos.count == 2 ? "Taken \(time) apart." : "\(photos.count.formatted()) taken within \(time)."
     }
@@ -253,15 +315,11 @@ extension LibraryModel.Settled {
 }
 
 extension LibraryModel {
-    /// One line on what's waiting there. Nil if nothing is.
+    /// One line on what's waiting there. Nil if nothing is. Tries at one shot only get a mention when there's nothing else.
     var duplicatesNews: String? {
-        let open = lookalikes.filter { !isKept($0) }, spare = open.reduce(0) { $0 + $1.extras.count }, alike = open.count { !$0.isMarked }
-        let copies = "\(spare.formatted()) spare cop\(spare == 1 ? "y" : "ies")", sets = "\(alike.formatted()) set\(alike == 1 ? "" : "s") of near twins"
-        return switch (spare, alike) {
-        case (0, 0): nil
-        case (_, 0): copies
-        case (0, _): sets
-        default: "\(copies), and \(sets)"
-        }
+        let open = lookalikes.filter { !isKept($0) }, spare = open.reduce(0) { $0 + $1.extras.count }, tries = takes.count { !isKept($0) }
+        if spare > 0 { return "\(spare.formatted()) spare cop\(spare == 1 ? "y" : "ies")" }
+        if !open.isEmpty { return "\(open.count.formatted()) to check" }
+        return tries == 0 ? nil : tries == 1 ? "One shot you took more than once" : "\(tries.formatted()) shots you took more than once"
     }
 }

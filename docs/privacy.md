@@ -26,7 +26,7 @@ Sharing between your devices is on from the start, and you can turn it off. “W
 
 **Your tags.** If you add a tag to a photo, take one off or say that a sentence is wrong, the app saves that next to its notes. It doesn't write tags into your photos.
 
-**Duplicates.** To find photos you have more than once, the app makes a tiny version of each one, 16 dots by 16, and compares them on your device. For the ones that match, it also checks whether each is a favorite, edited or a Live Photo, and which albums it's in, so it can suggest which to keep. The tiny versions aren't shared. Otherwise they're treated like the notes: they're deleted when the notes are, and backups of your device can include them.
+**Duplicates.** To find photos you have more than once, the app makes a tiny version of each one, 16 dots by 16, and compares them on your device. For the ones that may match, it makes another, 64 dots by 64 and without color, to be sure. If a photo is only in iCloud, it asks Photos for a small copy first, unless you've turned downloads off. For the ones that do match, it also checks whether each is a favorite, edited or a Live Photo, and which albums it's in, so it can suggest which to keep. The tiny versions aren't shared. Otherwise they're treated like the notes: they're deleted when the notes are, and backups of your device can include them.
 
 **Places.** Place names come from a list inside the app, so your photos' locations aren't sent to a map service. The app doesn't ask where your device is.
 

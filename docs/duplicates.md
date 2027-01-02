@@ -1,28 +1,49 @@
 # Photos you have *twice*
 
-A friend sends back a picture you already had. You take the same shot four times, so there's one where everybody's eyes are open. The app finds both, and you pick what to keep.
+A friend sends back a picture you already had. You take the same shot four times, so there's one where everybody's eyes are open. Those aren't the same thing, so they're on two lists. The app fills them in, and you pick what to keep.
 
 On an iPhone, **Duplicates** turns up near the top of **Proposals** when there are any. On an iPad or a Mac, it's in the sidebar.
 
 ![The Duplicates screen. Of two copies of a photo, the smaller one is faded and says extra](img/duplicates.webp)
 *Faded, with a check mark, means it can go*
 
-## Two ways to be *the same*
+## Two *lists*
 
-| It finds | What it does |
-| :--- | :--- |
-| **The same photo, more than once** | Keeps the best copy and selects the others for you |
-| **Nearly the same**: a few taken within a minute, or one that's been edited | Selects nothing. You'd know better which is the good one |
+| List | What's on it | What it selects |
+| :--- | :--- | :--- |
+| **Look the same** | One picture that's in your library more than once, whenever each was saved | All but the best copy |
+| **Taken seconds apart** | More than one try at the same shot | Nothing. You'd know better which is the good one |
+
+The button at the bottom only goes by the list you're on. What you've selected on the other one stays selected.
+
+### Look *the same*
 
 The best copy is the one with the highest resolution. If they're the same size, it's your favorite, or else the one with more to lose, like a Live Photo or one that's in an album. It never selects a favorite. So if your favorite is a smaller copy, it and the biggest one both stay.
+
+Some sets are under **Check these yourself**, with nothing selected. They look the same, but something may set them apart:
+
+- One's been edited, so the light or color is different.
+- There may be words in them, like two screenshots or two letters. It can miss a word that changed. Very pale photos can end up here too.
+- One's a favorite.
+
+If a copy is only in iCloud, the app needs a small version of it to be sure. It gets that by the same [settings](settings.md) as reading: while charging, unless you've changed that, and only with downloads on. Until then, it tells you how many it couldn't check.
+
+### Taken *seconds apart*
+
+These are tries at one shot, with up to **5 seconds** from one to the next. Tap the time to make it 2, 10 or 30 seconds, or a minute. Each device remembers its own. A longer time finds more, and more of it will be photos you meant to take.
+
+![The list of photos taken seconds apart, set to 5 seconds, with three photos of a dog taken within 9 seconds](img/takes.webp)
+*Three tries at one good dog*
+
+### Pick what *can go*
 
 Tap a photo to select it, or to keep it after all. One always stays. To hold on to all of them, tap **Keep both**, and it won't ask again unless another one turns up.
 
 ### Select them *all at once*
 
-**Select all** is at the top of each list with two or more photos that could go, and **Select none** takes it back. It leaves one photo in every set, picked the same way as the best copy. If you've already picked the one to keep, that one stays. Sets you've kept aren't touched.
+**Select all** is at the top when there are two or more photos that could go, and **Select none** takes it back. It leaves one photo in every set, picked the same way as the best copy. If you've already picked the one to keep, that one stays. Sets you've kept aren't touched.
 
-For near twins that's a guess. It can't see who blinked, so have a look before you put them in the album.
+For tries at one shot that's a guess. It can't see who blinked, so have a look before you put them in the album.
 
 ## Getting rid of the *extras*
 
@@ -45,7 +66,7 @@ If you use iCloud Photos, a photo you delete goes from all your devices. Photos 
 ## What it *misses*
 
 - **Cropped copies.** Cut the edges off a photo and it looks like a different one.
-- **A changed word.** Two screenshots or two letters can look alike and say different things. Those are in a list of their own, **Check these for words**, and nothing in it is selected until you do it. Very pale photos can end up there too.
+- **Small copies of chats.** If all that's on your device is a very small version of a screenshot, it may not match the one you have.
 - **Videos.** It doesn't look at those at all.
 
 Photos has a Duplicates list of its own, under Utilities, and can merge what's in it. The two don't know about each other. Use either, or both.

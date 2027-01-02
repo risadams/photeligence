@@ -3,25 +3,36 @@ import PhotoReading
 
 /// Photos that are the same picture, or nearly.
 public struct Lookalikes: Identifiable, Sendable, Equatable {
+    public enum Kind: Sendable { case same, takes }
+    /// One picture that's here more than once, or several tries at one shot.
+    public var kind: Kind
     /// Oldest first.
     public var photos: [String]
     /// Sets of photos in here that are one picture saved more than once.
     public var copies: [[String]]
     /// The ones to let go of, as far as the app can tell. Only ever copies: which of two takes is the good one is up to the owner.
     public internal(set) var extras: Set<String> = []
-    /// There may be words in these. The app can't tell a changed word from a copy, so none of them are marked.
-    public var isText = false
+    /// What keeps some that look like copies from being called that.
+    public enum Doubt: Sendable {
+        /// There may be words in them, and one could have changed.
+        case words
+        /// They were taken seconds apart.
+        case moments
+    }
+    public var doubt: Doubt?
     public var first: Date
     public var last: Date
-    public var id: String { photos[0] }
+    /// A photo can be in one of each kind.
+    public var id: String { (kind == .takes ? "takes " : "") + photos[0] }
     public var hasCopies: Bool { !copies.isEmpty }
 
-    public init(photos: [String], copies: [[String]], first: Date, last: Date, isText: Bool = false) {
+    public init(kind: Kind = .same, photos: [String], copies: [[String]], first: Date, last: Date, doubt: Doubt? = nil) {
+        self.kind = kind
         self.photos = photos
         self.copies = copies
         self.first = first
         self.last = last
-        self.isText = isText
+        self.doubt = doubt
     }
 
     /// What there is to know about a photo when picking the one to keep.
@@ -48,10 +59,16 @@ public struct Lookalikes: Identifiable, Sendable, Equatable {
     /// Marks every copy but the best one, and never a favorite.
     public mutating func mark(_ facts: [String: Facts]) {
         extras = []
-        for set in copies where !isText {
+        for set in copies {
             let best = Self.best(of: set, facts)
             extras.formUnion(set.filter { $0 != best && facts[$0]?.isFavorite == false })
         }
+    }
+
+    /// All but one. A picture that's here three times is still one try at a shot.
+    public func spares(_ facts: [String: Facts]) -> Set<String> {
+        let stays = Self.best(of: photos.filter { !extras.contains($0) }, facts)
+        return Set(photos.filter { $0 != stays })
     }
 
     /// Which of these can really go. One always stays: if they were all chosen, the best one is taken back out. That can
@@ -108,57 +125,104 @@ public enum Duplicates {
         func hasShape(of other: Shot) -> Bool {
             abs(Double(width * other.height) / Double(max(1, height * other.width)) - 1) < 0.02
         }
+
+        /// Why two that look like copies may not be. At another size there's no doubt: nobody takes a photo at half the size.
+        func doubt(_ other: Shot) -> Lookalikes.Doubt? {
+            // Two letters that are a word apart come from the same scanner, and two chats from the same phone.
+            if isText || other.isText { return date != other.date && abs(Double(width * height) / Double(max(1, other.width * other.height)) - 1) < 0.02 ? .words : nil }
+            // A tripod's two takes look like copies. What gives them away is that they're seconds apart.
+            let apart = abs(other.date.timeIntervalSince(date))
+            return width == other.width && height == other.height && apart > 0 && apart < moment ? .moments : nil
+        }
     }
 
-    /// Photos taken further apart than this aren't two takes of one shot.
+    /// Two photos that may be the same picture.
+    public struct Pair: Sendable {
+        var one: Int
+        var other: Int
+        var isCopy: Bool
+    }
+
+    /// Photos of one size that were taken less than this apart are two photos, even if nothing in them moved.
     static let moment: TimeInterval = 60
+    /// How far apart tries at one shot can be. The owner picks.
+    public static let windows = [2, 5, 10, 30, 60]
 
-    /// Newest first.
-    public static func find(in shots: [Shot]) -> [Lookalikes] {
-        let shots = shots.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
-        var (all, copies) = (Sets(shots.count), Sets(shots.count))
+    /// The order everything else here counts on.
+    public static func sorted(_ shots: [Shot]) -> [Shot] { shots.sorted { ($0.date, $0.id) < ($1.date, $1.id) } }
 
-        // The same picture, from any time. Only photos that share a quarter of their pattern are compared: comparing
-        // everything with everything takes minutes in a big library.
+    /// Pairs worth a close look, from any time. Only photos that share a quarter of their pattern are compared: comparing
+    /// everything with everything takes minutes in a big library.
+    /// - Parameter shots: Sorted.
+    public static func pairs(in shots: [Shot]) -> [Pair] {
+        var pairs: [Pair] = [], seen = Set<Int>()
         for quarter in 0..<4 {
             let alike = Dictionary(grouping: shots.indices.lazy.filter { !shots[$0].look.isPlain }) { UInt16(truncatingIfNeeded: shots[$0].look.pattern >> UInt64(quarter * 16)) }
             for places in alike.values where places.count > 1 {
                 for (index, one) in places.enumerated() {
                     for other in places[(index + 1)...] where (shots[one].look.pattern ^ shots[other].look.pattern).nonzeroBitCount <= 10 {
                         let (a, b) = (shots[one], shots[other])
-                        guard a.hasShape(of: b), a.look.isSamePicture(as: b.look) else { continue }
+                        guard a.hasShape(of: b), a.look.isSamePicture(as: b.look), a.doubt(b) != .moments else { continue }
                         let isCopy = a.look.isCopy(of: b.look)
                         // Two pages that aren't quite the same are two pages.
-                        guard isCopy || !(a.isText && b.isText) else { continue }
-                        all.join(one, other)
-                        // A tripod's two takes look like copies too. What gives them away is that they're seconds apart.
-                        let apart = b.date.timeIntervalSince(a.date), isTake = apart > 0 && apart < moment && a.width == b.width && a.height == b.height
-                        if isCopy, !isTake { copies.join(one, other) }
+                        guard isCopy || !(a.isText && b.isText), seen.insert(one * shots.count + other).inserted else { continue }
+                        pairs.append(Pair(one: one, other: other, isCopy: isCopy))
                     }
                 }
             }
         }
-
-        // Several takes of one shot. Each is compared with the first of its set and not the one before it, or a slow pan would be one long set.
-        var open: [(first: Int, last: Date)] = []
-        for (index, shot) in shots.enumerated() where !shot.isText {
-            open.removeAll { shot.date.timeIntervalSince($0.last) > moment }
-            if let match = open.firstIndex(where: { shots[$0.first].hasShape(of: shot) && shots[$0.first].look.isSameView(as: shot.look) }) {
-                all.join(open[match].first, index)
-                open[match].last = shot.date
-            } else {
-                open.append((index, shot.date))
-            }
-        }
-
-        let copied = copies.sets.reduce(into: [Int: [[Int]]]()) { $0[all.root($1[0]), default: []].append($1) }
-        return all.sets.map { set in
-            Lookalikes(
-                photos: set.map { shots[$0].id }, copies: (copied[all.root(set[0])] ?? []).map { $0.map { shots[$0].id } },
-                first: shots[set[0]].date, last: shots[set[set.count - 1]].date, isText: set.contains { shots[$0].isText })
-        }
-        .sorted { ($0.last, $0.id) > ($1.last, $1.id) }
+        return pairs
     }
+
+    public static func photos(in pairs: [Pair], of shots: [Shot]) -> [String] { pairs.flatMap { [shots[$0.one].id, shots[$0.other].id] } }
+
+    /// Photos that are the same picture, newest first. Only ones that have had a close look: the rest are a guess.
+    /// - Parameters:
+    ///   - shots: Sorted.
+    ///   - pairs: From the same shots.
+    public static func same(in shots: [Shot], pairs: [Pair], close: [String: CloseLook]) -> [Lookalikes] {
+        var (all, copies, doubts) = (Sets(shots.count), Sets(shots.count), [(shot: Int, why: Lookalikes.Doubt)]())
+        let looks = Set(pairs.flatMap { [$0.one, $0.other] }).reduce(into: [Int: ComparableCloseLook]()) { $0[$1] = close[shots[$1].id].map(ComparableCloseLook.init) }
+        for pair in pairs {
+            guard let one = looks[pair.one], let other = looks[pair.other], one.isSame(as: other) else { continue }
+            all.join(pair.one, pair.other)
+            guard pair.isCopy else { continue }
+            if let why = shots[pair.one].doubt(shots[pair.other]) { doubts.append((pair.one, why)) } else { copies.join(pair.one, pair.other) }
+        }
+        // A small copy can't say which of two big ones it's from.
+        let copied = copies.sets.reduce(into: [Int: [[Int]]]()) { copied, set in
+            let why = set.indices.lazy.compactMap { at in set[(at + 1)...].lazy.compactMap { shots[set[at]].doubt(shots[$0]) }.first }.first
+            if let why { doubts.append((set[0], why)) } else { copied[all.root(set[0]), default: []].append(set) }
+        }
+        let doubted = Dictionary(doubts.map { (all.root($0.shot), $0.why) }) { first, _ in first }
+        return newestFirst(all.sets.map { set in
+            Lookalikes(
+                photos: set.map { shots[$0].id }, copies: (copied[all.root(set[0])] ?? []).map { $0.map { shots[$0].id } }.sorted { $0[0] < $1[0] },
+                first: shots[set[0]].date, last: shots[set[set.count - 1]].date, doubt: doubted[all.root(set[0])])
+        })
+    }
+
+    /// Several tries at one shot, newest first. Each is compared with the first of its set and not the one before it, or a slow pan
+    /// would be one long set.
+    /// - Parameters:
+    ///   - shots: Sorted.
+    ///   - spares: Copies of photos that are here anyway.
+    ///   - seconds: The longest there can be between one and the next.
+    public static func takes(in shots: [Shot], without spares: Set<String>, within seconds: Int) -> [Lookalikes] {
+        var open: [[Int]] = [], done: [[Int]] = []
+        for (index, shot) in shots.enumerated() where !shot.isText && !spares.contains(shot.id) {
+            // Cameras that only write whole seconds can be off by almost one.
+            func isOver(_ set: [Int]) -> Bool { shot.date.timeIntervalSince(shots[set[set.count - 1]].date) > Double(seconds) + 0.5 }
+            done += open.filter { $0.count > 1 && isOver($0) }
+            open.removeAll(where: isOver)
+            if let match = open.firstIndex(where: { shots[$0[0]].hasShape(of: shot) && shots[$0[0]].look.isSameView(as: shot.look) }) { open[match].append(index) } else { open.append([index]) }
+        }
+        return newestFirst((done + open.filter { $0.count > 1 }).map { set in
+            Lookalikes(kind: .takes, photos: set.map { shots[$0].id }, copies: [], first: shots[set[0]].date, last: shots[set[set.count - 1]].date)
+        })
+    }
+
+    private static func newestFirst(_ sets: [Lookalikes]) -> [Lookalikes] { sets.sorted { ($0.last, $0.id) > ($1.last, $1.id) } }
 
     /// The ones still worth asking about.
     /// - Parameters:
@@ -201,11 +265,14 @@ public enum Duplicates {
 /// What the app has worked out about how each photo looks. Quick to do again, so it's one file, written now and then.
 public struct SavedLook: Codable, Sendable, Equatable {
     public var look: Look
+    /// Only for one that's like another.
+    public var close: CloseLook?
     /// When the photo was last changed. After an edit it has to be looked at again.
     public var changed: Date?
 
-    public init(look: Look, changed: Date?) {
+    public init(look: Look, close: CloseLook? = nil, changed: Date?) {
         self.look = look
+        self.close = close
         self.changed = changed
     }
 }

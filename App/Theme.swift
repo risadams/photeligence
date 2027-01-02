@@ -121,6 +121,32 @@ extension ButtonStyle where Self == PrimaryButton {
 }
 extension ButtonStyle where Self == TextButton { static var quiet: TextButton { .init() } }
 
+/// One of a few lists to look at, with how much is in it.
+struct FilterPill: View {
+    var name: String
+    var count: Int
+    var tone: Color?
+    var isOn: Bool
+    var show: () -> Void
+
+    var body: some View {
+        Button(action: show) {
+            HStack(spacing: 7) {
+                if let tone { Circle().fill(tone).frame(width: 9, height: 9) }
+                Text(name).font(isOn ? .small.weight(.medium) : .small).foregroundStyle(isOn ? Color.ink : .inkSoft)
+                Text(count.formatted()).font(.count).foregroundStyle(isOn ? Color.inkSoft : .inkMute)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 36)
+            .background(isOn ? Color.paperDeep : .clear, in: .capsule)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
 struct Rule: View {
     var body: some View {
         Line().stroke(Color.ink.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [4, 4])).frame(height: 1).accessibilityHidden(true)

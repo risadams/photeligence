@@ -110,7 +110,7 @@ struct Feed: View {
     private func duplicates(_ news: String) -> some View {
         Button(action: openDuplicates) {
             HStack(spacing: 14) {
-                AssetImage(id: library.lookalikes.first { !library.isKept($0) }?.photos.last ?? "", points: 64).frame(width: 64, height: 64).clipShape(.rect(cornerRadius: 8))
+                AssetImage(id: (library.lookalikes + library.takes).first { !library.isKept($0) }?.photos.last ?? "", points: 64).frame(width: 64, height: 64).clipShape(.rect(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Duplicates").font(.heading)
                     Text(news).font(.small).foregroundStyle(Color.inkMute).multilineTextAlignment(.leading)
@@ -139,22 +139,7 @@ struct Feed: View {
     }
 
     private func choice(_ kind: Proposal.Kind?, _ name: String, _ count: Int) -> some View {
-        let isOn = self.kind == kind
-        return Button { self.kind = kind } label: {
-            HStack(spacing: 7) {
-                if let kind { Circle().fill(kind.tone).frame(width: 9, height: 9) }
-                Text(name).font(isOn ? .small.weight(.medium) : .small).foregroundStyle(isOn ? Color.ink : .inkSoft)
-                Text(count.formatted()).font(.count).foregroundStyle(isOn ? Color.inkSoft : .inkMute)
-            }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 36)
-            .background(isOn ? Color.paperDeep : .clear, in: .capsule)
-            .frame(minHeight: 44)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
-        .accessibilityIdentifier("show \(name)")
+        FilterPill(name: name, count: count, tone: kind?.tone, isOn: self.kind == kind) { self.kind = kind }.accessibilityIdentifier("show \(name)")
     }
 
     private var answers: some View {

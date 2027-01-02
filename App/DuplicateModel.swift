@@ -4,17 +4,23 @@ import Observation
 import PhotoReading
 @preconcurrency import Photos
 
-/// Finds photos that are in the library more than once, or nearly. Works from the small copies Photos keeps on the device,
-/// so it's quick, downloads nothing, and doesn't wait for a charger.
+/// Finds photos that are in the library more than once, and several tries at one shot. Works from the small copies Photos keeps on
+/// the device, so it's quick and doesn't wait for a charger. Only photos that may be the same need a bigger one.
 @MainActor @Observable
 final class DuplicateModel {
-    /// Every set in the library, including ones the owner has dealt with.
-    private(set) var found: [Lookalikes] = []
+    /// Every set of photos that are the same, including ones the owner has dealt with.
+    private(set) var same: [Lookalikes] = []
+    /// Every set of tries at one shot, by how many seconds there can be between them.
+    private(set) var takes: [Int: [Lookalikes]] = [:]
+    /// How many seconds the owner wants that to be, on this device.
+    var seconds: Int { didSet { UserDefaults.standard.set(seconds, forKey: "takesWithin") } }
+    /// How many photos may be the same as another, but there's nothing big enough here to tell.
+    private(set) var unseen = 0
     private(set) var facts: [String: Lookalikes.Facts] = [:]
     /// It has been through the whole library at least once since the app opened.
     private(set) var hasCompared = false
-    /// Nil when it's not looking.
-    private(set) var progress: (done: Int, total: Int)?
+    /// Nil when it's not looking. The close looks come second.
+    private(set) var progress: (done: Int, total: Int, isClose: Bool)?
 
     @ObservationIgnored private var looks: [String: SavedLook] = [:]
     @ObservationIgnored private let store: LookStore
@@ -22,8 +28,14 @@ final class DuplicateModel {
     @ObservationIgnored private var goesAgain = false
     /// No copy of these on this device. Not tried again until the app next comes forward.
     @ObservationIgnored private var missing: Set<String> = []
+    /// The same for the bigger ones, and whether iCloud was asked too.
+    @ObservationIgnored private var missingClose: [String: Bool] = [:]
 
-    init(folder: URL) { store = LookStore(folder: folder) }
+    init(folder: URL) {
+        store = LookStore(folder: folder)
+        let saved = UserDefaults.standard.integer(forKey: "takesWithin")
+        seconds = Duplicates.windows.contains(saved) ? saved : 5
+    }
 
     func load() async {
         let store = store
@@ -33,25 +45,24 @@ final class DuplicateModel {
     /// Looks at what's new, and goes through everything for duplicates. A call while that's under way makes it go round again.
     /// - Parameters:
     ///   - text: Pictures that may have words in them, going by the reading.
+    ///   - download: Whether photos that are only in iCloud may be fetched.
     ///   - changed: Called when there's something new to show.
-    func update(text: @escaping () -> Set<String>, changed: @escaping () async -> Void) {
+    func update(text: @escaping () -> Set<String>, download: @escaping () -> Bool, changed: @escaping () async -> Void) {
         guard work == nil else { goesAgain = true; return }
         work = Task {
             repeat {
                 goesAgain = false
                 await look()
                 guard !Task.isCancelled else { break }
-                let before = (found, facts)
-                await compare(text())
-                guard !Task.isCancelled else { break }
-                hasCompared = true
-                if found != before.0 || facts != before.1 { await changed() }
+                await compare(text(), changed: changed)
+                // What's here comes first. Downloads can take a while, and there may be plenty to show already.
+                if !Task.isCancelled, download(), missingClose.values.contains(false) { await compare(text(), download: true, changed: changed) }
             } while goesAgain && !Task.isCancelled
             work = nil
         }
     }
 
-    func tryAgain() { missing = [] }
+    func tryAgain() { (missing, missingClose) = ([], [:]) }
 
     func stop() async {
         work?.cancel()
@@ -62,7 +73,8 @@ final class DuplicateModel {
     /// As if it had never looked. The file goes with the rest of the folder.
     func startOver() async {
         await stop()
-        (looks, found, facts, missing, hasCompared) = ([:], [], [:], [], false)
+        (looks, same, takes, facts, missing, missingClose, unseen, hasCompared) = ([:], [], [:], [:], [], [:], 0, false)
+        seconds = 5
     }
 
     private func look() async {
@@ -77,14 +89,16 @@ final class DuplicateModel {
         // Photos deleted or hidden since shouldn't leave anything behind. An empty list means Photos isn't answering.
         if !here.isEmpty { looks = looks.filter { here.contains($0.key) } }
         guard !new.isEmpty || looks.count != before else { return }
-        progress = (0, new.count)
+        progress = (0, new.count, false)
         for start in stride(from: 0, to: new.count, by: 200) {
             let some = Array(new[start..<min(start + 200, new.count)])
-            let seen = await Self.looks(of: some)
+            let seen = await Self.each(of: some, atOnce: 6) { asset in
+                await PhotoLoader.preview(asset).flatMap { Look($0) }.map { SavedLook(look: $0, changed: asset.modificationDate) }
+            }
             for (id, look) in seen { looks[id] = look }
             guard !Task.isCancelled else { break }
             if seen.count < some.count { self.missing.formUnion(some.map(\.localIdentifier).filter { looks[$0] == nil }) }
-            progress = (start + some.count, new.count)
+            progress = (start + some.count, new.count, false)
             if start > 0, start.isMultiple(of: 5_000) { await save() }
         }
         progress = nil
@@ -98,37 +112,69 @@ final class DuplicateModel {
         await Task.detached(priority: .utility) { try? store.save(looks) }.value
     }
 
-    private nonisolated static func looks(of assets: [PHAsset]) async -> [(String, SavedLook)] {
-        await withTaskGroup(of: (String, SavedLook)?.self) { group in
-            var (rest, all) = (assets.makeIterator(), [(String, SavedLook)]())
+    /// What could be made of each photo. Ones where that's nothing are left out.
+    private nonisolated static func each<Found: Sendable>(of assets: [PHAsset], atOnce: Int, _ work: @escaping @Sendable (PHAsset) async -> Found?) async -> [(String, Found)] {
+        await withTaskGroup(of: (String, Found)?.self) { group in
+            var (rest, all) = (assets.makeIterator(), [(String, Found)]())
             func addNext() {
                 guard let asset = rest.next() else { return }
-                group.addTask(priority: .utility) {
-                    guard let image = await PhotoLoader.preview(asset), let look = Look(image) else { return nil }
-                    return (asset.localIdentifier, SavedLook(look: look, changed: asset.modificationDate))
-                }
+                group.addTask(priority: .utility) { await work(asset).map { (asset.localIdentifier, $0) } }
             }
-            for _ in 0..<6 { addNext() }
+            for _ in 0..<atOnce { addNext() }
             for await one in group {
                 if let one { all.append(one) }
-                addNext()
+                if !Task.isCancelled { addNext() }
             }
             return all
         }
     }
 
-    private func compare(_ text: Set<String>) async {
-        let looks = looks
-        (found, facts) = await Task.detached(priority: .utility) {
-            let shots = PhotoLibrary.allPhotos().compactMap { asset -> Duplicates.Shot? in
-                guard let date = asset.creationDate, let saved = looks[asset.localIdentifier] else { return nil }
+    private func compare(_ text: Set<String>, download: Bool = false, changed: () async -> Void) async {
+        let (tiny, before) = (looks, (same, takes, facts))
+        let (shots, pairs) = await Task.detached(priority: .utility) {
+            let shots = Duplicates.sorted(PhotoLibrary.allPhotos().compactMap { asset in
+                guard let date = asset.creationDate, let saved = tiny[asset.localIdentifier] else { return nil }
                 return .init(
                     id: asset.localIdentifier, date: date, width: asset.pixelWidth, height: asset.pixelHeight,
                     isText: asset.mediaSubtypes.contains(.photoScreenshot) || text.contains(asset.localIdentifier), look: saved.look)
-            }
-            let sets = Duplicates.find(in: shots)
-            // Asking Photos about edits and albums is slow, so only for the ones that matter.
-            return (sets, PhotoLibrary.facts(about: sets.flatMap(\.photos)))
+            })
+            return (shots, Duplicates.pairs(in: shots))
         }.value
+        let alike = Set(Duplicates.photos(in: pairs, of: shots))
+        missingClose = missingClose.filter { alike.contains($0.key) }
+        await lookCloser(at: alike.filter { looks[$0]?.close == nil && (missingClose[$0].map { asked in download && !asked } ?? true) }, download: download)
+        guard !Task.isCancelled else { return }
+        let close = alike.reduce(into: [String: CloseLook]()) { $0[$1] = looks[$1]?.close }
+        (same, takes, facts) = await Task.detached(priority: .utility) {
+            var same = Duplicates.same(in: shots, pairs: pairs, close: close)
+            // Asking Photos about edits and albums is slow, so only for the ones that matter.
+            var facts = PhotoLibrary.facts(about: same.flatMap(\.photos))
+            for index in same.indices { same[index].mark(facts) }
+            let spares = same.reduce(into: Set<String>()) { $0.formUnion($1.spares(facts)) }
+            let takes = Duplicates.windows.reduce(into: [Int: [Lookalikes]]()) { $0[$1] = Duplicates.takes(in: shots, without: spares, within: $1) }
+            facts.merge(PhotoLibrary.facts(about: Set(takes.values.joined().flatMap(\.photos)).subtracting(facts.keys).sorted())) { old, _ in old }
+            return (same, takes, facts)
+        }.value
+        guard !Task.isCancelled else { return }
+        unseen = alike.count - close.count
+        hasCompared = true
+        if same != before.0 || takes != before.1 || facts != before.2 { await changed() }
+    }
+
+    /// A tiny version can't tell a photo from the same one with somebody gone from it.
+    private func lookCloser(at photos: Set<String>, download: Bool) async {
+        guard !photos.isEmpty else { return }
+        let assets = await Task.detached(priority: .utility) { PhotoLibrary.allPhotos().filter { photos.contains($0.localIdentifier) } }.value
+        progress = (0, assets.count, true)
+        for start in stride(from: 0, to: assets.count, by: 40) {
+            let some = Array(assets[start..<min(start + 40, assets.count)])
+            let seen = await Self.each(of: some, atOnce: 6) { asset in await PhotoLoader.image(asset, maxPixels: CloseLook.pixels, download: download).image.flatMap { CloseLook($0) } }
+            for (id, look) in seen { looks[id]?.close = look }
+            guard !Task.isCancelled else { break }
+            for asset in some where looks[asset.localIdentifier]?.close == nil { missingClose[asset.localIdentifier] = download }
+            progress = (start + some.count, assets.count, true)
+        }
+        progress = nil
+        if !Task.isCancelled { await save() }
     }
 }
