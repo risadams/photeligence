@@ -30,9 +30,11 @@ If a copy is only in iCloud, the app needs a small version of it to be sure. It 
 
 ### Taken *seconds apart*
 
-These are tries at one shot, with up to **5 seconds** from one to the next. Tap the time to make it 2, 10 or 30 seconds, or a minute. Each device remembers its own. A longer time finds more, and more of it will be photos you meant to take.
+These are tries at one shot, with up to **1 second** from one to the next. Move the slider to allow more time between them, up to a minute, and the list changes as you go. Further along finds more, and more of it will be photos you meant to take. Each device remembers its own.
 
-![The list of photos taken seconds apart, set to 5 seconds, with three photos of a dog taken within 9 seconds](img/takes.webp)
+It moves a second at a time up to 10, then in bigger steps. There's nothing finer than a second, because many cameras don't write down anything smaller. So it goes by the nearest one: two photos 1.4 seconds apart count as 1.
+
+![The list of photos taken seconds apart, with the slider at 1 second and three photos of a dog taken within 2 seconds](img/takes.webp)
 *Three tries at one good dog*
 
 ### Pick what *can go*

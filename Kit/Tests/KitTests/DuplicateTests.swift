@@ -78,7 +78,7 @@ private func same(_ photos: [Photo]) throws -> [Lookalikes] {
 }
 
 private func takes(_ photos: [Photo], without spares: Set<String> = [], within seconds: Int = 5) throws -> [[String]] {
-    let found = Duplicates.takes(in: try shots(photos), without: spares, within: seconds)
+    let found = try #require(Duplicates.takes(in: try shots(photos), without: spares)[seconds], "The slider doesn't stop there")
     #expect(found.allSatisfy { $0.kind == .takes && $0.copies.isEmpty }, "Which one is good is up to the owner")
     return found.map(\.photos)
 }
@@ -128,10 +128,16 @@ private func takes(_ photos: [Photo], without spares: Set<String> = [], within s
     let still = [Photo("a", scene(3), at: 0), Photo("b", scene(3), at: 2)]
     #expect(try same(still).isEmpty)
     #expect(try takes(still) == [["a", "b"]])
-    // Whole seconds on one and not the other.
-    #expect(try takes([Photo("a", scene(3), at: 0), Photo("b", scene(3), at: 5.4)]) == [["a", "b"]])
-    #expect(try takes([Photo("a", scene(3), at: 0), Photo("b", scene(3), at: 5.6)]).isEmpty)
-    #expect(Duplicates.windows.contains(5) && Duplicates.windows == Duplicates.windows.sorted())
+}
+
+@Test func takesGoByTheNearestSecond() throws {
+    // A phone writes down fractions, and plenty of cameras don't.
+    func found(_ apart: Double, within seconds: Int) throws -> Bool { try takes([Photo("a", scene(3), at: 0), Photo("b", scene(3), at: apart)], within: seconds) == [["a", "b"]] }
+    for (apart, seconds) in [(0.3, 1), (1, 1), (1.4, 1), (1.6, 2), (5.4, 5), (60, 60)] { #expect(try found(apart, within: seconds), "\(apart) within \(seconds)") }
+    for (apart, seconds) in [(1.6, 1), (2, 1), (5.6, 5), (61, 60)] { #expect(try !found(apart, within: seconds), "\(apart) within \(seconds)") }
+    // The slider has a stop for each of these.
+    #expect(Duplicates.windows.prefix(10) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    #expect(Duplicates.windows.last == 60 && zip(Duplicates.windows, Duplicates.windows.dropFirst()).allSatisfy(<))
 }
 
 @Test func copiesMadeRightAwayAreStillCopies() throws {

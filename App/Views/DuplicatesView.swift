@@ -14,10 +14,11 @@ struct DuplicatesView: View {
     /// The extras in each set, where the owner has changed what was selected.
     @State private var chosen: [String: Set<String>] = [:]
     @State private var isWorking = false
-    /// Which list the owner asked for. Until then, whichever has something in it.
+    /// Which list the owner asked for. Until then, whichever has something in it, wherever the slider is: it mustn't turn into the
+    /// other list while it's being moved.
     @State private var picked: Lookalikes.Kind?
 
-    private var kind: Lookalikes.Kind { picked ?? (library.lookalikes.isEmpty && !library.takes.isEmpty ? .takes : .same) }
+    private var kind: Lookalikes.Kind { picked ?? (library.lookalikes.isEmpty && library.hasTries ? .takes : .same) }
     private var sets: [Lookalikes] { kind == .same ? library.lookalikes : library.takes }
 
     var body: some View {
@@ -86,27 +87,37 @@ struct DuplicatesView: View {
 
     @ViewBuilder private var takes: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Text("Up to")
-                Menu {
-                    Picker("How far apart", selection: Binding(get: { library.duplicates.seconds }, set: { seconds in Task { await library.allowTakes(within: seconds) } })) {
-                        ForEach(Duplicates.windows, id: \.self) { Text(Self.time($0)).tag($0) }
-                    }
-                    .pickerStyle(.inline)
-                } label: {
-                    HStack(spacing: 5) { Text(Self.time(library.duplicates.seconds)); Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .medium)) }
-                        .foregroundStyle(Color.rose).frame(minHeight: 44).contentShape(.rect)
-                }
-                .buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityIdentifier("seconds apart")
-                // There's no room for it in big text, and the name of the list says it too.
-                if !textSize.isAccessibilitySize { Text("apart") }
+            Text("Up to \(Self.time(library.duplicates.seconds)) apart").font(.heading).accessibilityIdentifier("how far apart")
+            howFarApart
+            if sets.isEmpty {
+                Text("Nothing was taken that close together.\(library.hasTries ? " Move the slider to look further apart." : "")")
+                    .foregroundStyle(Color.inkMute).accessibilityIdentifier("no takes")
             }
-            .font(.heading)
-            if sets.isEmpty { Text("Nothing was taken that close together. Try a longer time.").foregroundStyle(Color.inkMute).accessibilityIdentifier("no takes") }
         }
         // It belongs to what's right under it.
-        .padding(.bottom, sets.isEmpty ? 0 : -30)
+        .padding(.bottom, sets.isEmpty ? 0 : -22)
         section(nil, "These aren't copies, so which to keep is up to you. \(tap) the ones you don't need, or select them all and I'll keep one from each set, and any favorites.", "takes", sets)
+    }
+
+    /// Goes second by second at first, where each one counts, and in bigger steps further on.
+    private var howFarApart: some View {
+        let stops = Duplicates.windows, seconds = library.duplicates.seconds
+        let stop = Binding { Double(stops.firstIndex(of: seconds) ?? 0) } set: { stop in
+            let seconds = stops[min(stops.count - 1, max(0, Int(stop.rounded())))]
+            if seconds != library.duplicates.seconds { library.duplicates.seconds = seconds }
+        }
+        // In big text they'd leave so little room that it's hard to stop where you want. The line above says the time anyway.
+        let hasEnds = !textSize.isAccessibilitySize
+        return HStack(spacing: 10) {
+            if hasEnds { Text("1 sec").accessibilityHidden(true) }
+            Slider(value: stop, in: 0...Double(stops.count - 1), step: 1) { Text("How far apart") }
+                .labelsHidden()
+                .accessibilityValue(Self.time(seconds))
+                .accessibilityIdentifier("seconds apart")
+            if hasEnds { Text("1 min").accessibilityHidden(true) }
+        }
+        .font(.small).foregroundStyle(Color.inkMute)
+        .frame(maxWidth: 420)
     }
 
     private static func time(_ seconds: Int) -> String { Duration.seconds(seconds).formatted(.units(allowed: [.minutes, .seconds], width: .wide)) }
@@ -297,7 +308,7 @@ extension Lookalikes {
             }
             return hasCopies ? "Some are copies, and some look edited." : "The same picture, but the light or color is different."
         }
-        guard apart >= 1 else { return "\(photos.count.formatted()) taken in the same second." }
+        guard apart.rounded() >= 1 else { return photos.count == 2 ? "Taken less than a second apart." : "\(photos.count.formatted()) taken within a second." }
         let time = Duration.seconds(apart.rounded()).formatted(.units(allowed: [.minutes, .seconds], width: .wide))
         return photos.count == 2 ? "Taken \(time) apart." : "\(photos.count.formatted()) taken within \(time)."
     }
@@ -320,6 +331,9 @@ extension LibraryModel {
         let open = lookalikes.filter { !isKept($0) }, spare = open.reduce(0) { $0 + $1.extras.count }, tries = takes.count { !isKept($0) }
         if spare > 0 { return "\(spare.formatted()) spare cop\(spare == 1 ? "y" : "ies")" }
         if !open.isEmpty { return "\(open.count.formatted()) to check" }
-        return tries == 0 ? nil : tries == 1 ? "One shot you took more than once" : "\(tries.formatted()) shots you took more than once"
+        if tries > 0 { return tries == 1 ? "One shot you took more than once" : "\(tries.formatted()) shots you took more than once" }
+        // On an iPhone this line is the only way to the slider, so it can't go just because nothing's as close together as that says.
+        let more = mostTries.count { !isKept($0) }
+        return more == 0 ? nil : more == 1 ? "One shot you took again within a minute" : "\(more.formatted()) shots you took again within a minute"
     }
 }

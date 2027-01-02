@@ -64,8 +64,15 @@ final class LibraryModel {
     private(set) var wishes: [Wish] = []
     /// Duplicates that still need an answer, and ones kept since the app opened.
     private(set) var lookalikes: [Lookalikes] = []
-    /// The same for tries at one shot, which aren't duplicates.
-    private(set) var takes: [Lookalikes] = []
+    /// The same for tries at one shot, which aren't duplicates, by how many seconds there can be between them. All of it's worked out
+    /// ahead, so the list keeps up with the slider.
+    private(set) var tries: [Int: [Lookalikes]] = [:]
+    /// The ones that are as close together as the owner wants.
+    var takes: [Lookalikes] { tries[duplicates.seconds] ?? [] }
+    /// With the slider all the way up.
+    var mostTries: [Lookalikes] { tries[Duplicates.windows.last!] ?? [] }
+    /// There are some, though perhaps not that close together.
+    var hasTries: Bool { tries.values.contains { !$0.isEmpty } }
     /// Kept since the app opened, by set, with the photos that hadn't been answered for before. Those can still be changed.
     private(set) var kept: [String: Set<String>] = [:]
     private(set) var hasLooked = false
@@ -311,8 +318,8 @@ final class LibraryModel {
         let events = photos.isEmpty ? [] : await calendar.events(from: span.first, to: span.last)
         guard round == suggestRound else { return }
         let (photos, readings, tags, decisions, groups, wishes, named, looked) = (photos, readings, tagChanges, decisions, faces.groups, wishes, photosByName, faces.looked)
-        let (same, tries, facts, kept) = (duplicates.same, duplicates.takes[duplicates.seconds] ?? [], duplicates.facts, kept)
-        let (found, made, lookalikes, takes) = await Task.detached(priority: .userInitiated) {
+        let (same, takes, facts, kept) = (duplicates.same, duplicates.takes, duplicates.facts, kept)
+        let (found, made, lookalikes, tries) = await Task.detached(priority: .userInitiated) {
             // Deleting an album in Photos is an answer too: don't keep offering to add to it.
             var made: [Made] = []
             let standing = decisions.map { decision in
@@ -341,7 +348,8 @@ final class LibraryModel {
             }
             // What was kept a moment ago stays in view, so it can be changed back.
             let answered = (extras?.offered ?? []).subtracting(kept.values.joined())
-            let (lookalikes, takes) = (Duplicates.open(same, answered: answered, setAside: setAside, facts: facts), Duplicates.open(tries, answered: answered, setAside: setAside, facts: facts))
+            let lookalikes = Duplicates.open(same, answered: answered, setAside: setAside, facts: facts)
+            let tries = takes.mapValues { Duplicates.open($0, answered: answered, setAside: setAside, facts: facts) }
             // A few new faces at a time. Being asked about everyone at once is a chore.
             var strangers = 0
             let people = People.proposals(for: groups, photos: photos, decisions: standing).filter { person in
@@ -349,13 +357,13 @@ final class LibraryModel {
                 strangers += 1
                 return strangers <= 5
             }
-            return (Proposer.proposals(for: photos, people: people, wishes: wishes, named: named, looked: Self.looked(looked, readings), events: events, decisions: standing), made.sorted { $0.date > $1.date }, lookalikes, takes)
+            return (Proposer.proposals(for: photos, people: people, wishes: wishes, named: named, looked: Self.looked(looked, readings), events: events, decisions: standing), made.sorted { $0.date > $1.date }, lookalikes, tries)
         }.value
         guard round == suggestRound else { return }
         proposals = found
         if made != self.made { self.made = made }
         if lookalikes != self.lookalikes { self.lookalikes = lookalikes }
-        if takes != self.takes { self.takes = takes }
+        if tries != self.tries { self.tries = tries }
         guessNames()
     }
 
@@ -480,12 +488,6 @@ final class LibraryModel {
                 return tagChanges[id]?.removed.contains(kind.rawValue) != true
             }.map(\.key))
         } download: { [weak self] in self.map { $0.downloads && $0.hasPower } == true } changed: { [weak self] in await self?.suggest() }
-    }
-
-    /// How far apart tries at one shot can be.
-    func allowTakes(within seconds: Int) async {
-        duplicates.seconds = seconds
-        await suggest()
     }
 
     private var lastSaid: Decision? { decisions.last { $0.proposal == Decision.extras && !$0.isUndone } }
@@ -797,7 +799,7 @@ final class LibraryModel {
         }
         (readings, tagChanges, decisions, wishes) = ([:], [:], [], [])
         tagRound += 1
-        (settled, made, proposals, lookalikes, takes, kept) = ([], [], [], [], [], [:])
+        (settled, made, proposals, lookalikes, tries, kept) = ([], [], [], [], [:], [:])
         (tried, triedFaces, triedSigns, skipped) = ([], [], [], 0)
         decisionsLoaded = true
         engine = nil

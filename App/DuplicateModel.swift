@@ -13,7 +13,7 @@ final class DuplicateModel {
     /// Every set of tries at one shot, by how many seconds there can be between them.
     private(set) var takes: [Int: [Lookalikes]] = [:]
     /// How many seconds the owner wants that to be, on this device.
-    var seconds: Int { didSet { UserDefaults.standard.set(seconds, forKey: "takesWithin") } }
+    var seconds: Int { didSet { UserDefaults.standard.set(seconds, forKey: "secondsApart") } }
     /// How many photos may be the same as another, but there's nothing big enough here to tell.
     private(set) var unseen = 0
     private(set) var facts: [String: Lookalikes.Facts] = [:]
@@ -33,8 +33,8 @@ final class DuplicateModel {
 
     init(folder: URL) {
         store = LookStore(folder: folder)
-        let saved = UserDefaults.standard.integer(forKey: "takesWithin")
-        seconds = Duplicates.windows.contains(saved) ? saved : 5
+        let saved = UserDefaults.standard.integer(forKey: "secondsApart")
+        seconds = Duplicates.windows.contains(saved) ? saved : Duplicates.windows[0]
     }
 
     func load() async {
@@ -74,7 +74,7 @@ final class DuplicateModel {
     func startOver() async {
         await stop()
         (looks, same, takes, facts, missing, missingClose, unseen, hasCompared) = ([:], [], [:], [:], [], [:], 0, false)
-        seconds = 5
+        seconds = Duplicates.windows[0]
     }
 
     private func look() async {
@@ -151,7 +151,7 @@ final class DuplicateModel {
             var facts = PhotoLibrary.facts(about: same.flatMap(\.photos))
             for index in same.indices { same[index].mark(facts) }
             let spares = same.reduce(into: Set<String>()) { $0.formUnion($1.spares(facts)) }
-            let takes = Duplicates.windows.reduce(into: [Int: [Lookalikes]]()) { $0[$1] = Duplicates.takes(in: shots, without: spares, within: $1) }
+            let takes = Duplicates.takes(in: shots, without: spares)
             facts.merge(PhotoLibrary.facts(about: Set(takes.values.joined().flatMap(\.photos)).subtracting(facts.keys).sorted())) { old, _ in old }
             return (same, takes, facts)
         }.value

@@ -110,7 +110,7 @@ struct Feed: View {
     private func duplicates(_ news: String) -> some View {
         Button(action: openDuplicates) {
             HStack(spacing: 14) {
-                AssetImage(id: (library.lookalikes + library.takes).first { !library.isKept($0) }?.photos.last ?? "", points: 64).frame(width: 64, height: 64).clipShape(.rect(cornerRadius: 8))
+                AssetImage(id: (library.lookalikes + library.takes + library.mostTries).first { !library.isKept($0) }?.photos.last ?? "", points: 64).frame(width: 64, height: 64).clipShape(.rect(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Duplicates").font(.heading)
                     Text(news).font(.small).foregroundStyle(Color.inkMute).multilineTextAlignment(.leading)

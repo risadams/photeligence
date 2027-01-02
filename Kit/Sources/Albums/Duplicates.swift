@@ -145,8 +145,9 @@ public enum Duplicates {
 
     /// Photos of one size that were taken less than this apart are two photos, even if nothing in them moved.
     static let moment: TimeInterval = 60
-    /// How far apart tries at one shot can be. The owner picks.
-    public static let windows = [2, 5, 10, 30, 60]
+    /// How many seconds apart tries at one shot can be. The owner picks. Never less than a whole one: plenty of cameras don't write
+    /// down anything finer. And where it's already long, one more makes no difference.
+    public static let windows = Array(1...10) + [15, 20, 30, 45, 60]
 
     /// The order everything else here counts on.
     public static func sorted(_ shots: [Shot]) -> [Shot] { shots.sorted { ($0.date, $0.id) < ($1.date, $1.id) } }
@@ -202,20 +203,32 @@ public enum Duplicates {
         })
     }
 
-    /// Several tries at one shot, newest first. Each is compared with the first of its set and not the one before it, or a slow pan
-    /// would be one long set.
+    /// Several tries at one shot, newest first, by how many seconds there can be between one and the next.
     /// - Parameters:
     ///   - shots: Sorted.
     ///   - spares: Copies of photos that are here anyway.
-    ///   - seconds: The longest there can be between one and the next.
-    public static func takes(in shots: [Shot], without spares: Set<String>, within seconds: Int) -> [Lookalikes] {
+    public static func takes(in shots: [Shot], without spares: Set<String>) -> [Int: [Lookalikes]] {
+        // Comparing takes nearly all the time, and the same two come up again at most of the stops.
+        var compared: [Int: Bool] = [:]
+        func isSameView(_ one: Int, _ other: Int) -> Bool {
+            let pair = one * shots.count + other
+            if let known = compared[pair] { return known }
+            let isSame = shots[one].hasShape(of: shots[other]) && shots[one].look.isSameView(as: shots[other].look)
+            compared[pair] = isSame
+            return isSame
+        }
+        return windows.reduce(into: [:]) { $0[$1] = takes(in: shots, without: spares, within: $1, isSameView) }
+    }
+
+    /// Each is compared with the first of its set and not the one before it, or a slow pan would be one long set.
+    private static func takes(in shots: [Shot], without spares: Set<String>, within seconds: Int, _ isSameView: (Int, Int) -> Bool) -> [Lookalikes] {
         var open: [[Int]] = [], done: [[Int]] = []
         for (index, shot) in shots.enumerated() where !shot.isText && !spares.contains(shot.id) {
-            // Cameras that only write whole seconds can be off by almost one.
-            func isOver(_ set: [Int]) -> Bool { shot.date.timeIntervalSince(shots[set[set.count - 1]].date) > Double(seconds) + 0.5 }
+            // To the nearest second, which is also what the page says.
+            func isOver(_ set: [Int]) -> Bool { shot.date.timeIntervalSince(shots[set[set.count - 1]].date).rounded() > Double(seconds) }
             done += open.filter { $0.count > 1 && isOver($0) }
             open.removeAll(where: isOver)
-            if let match = open.firstIndex(where: { shots[$0[0]].hasShape(of: shot) && shots[$0[0]].look.isSameView(as: shot.look) }) { open[match].append(index) } else { open.append([index]) }
+            if let match = open.firstIndex(where: { isSameView($0[0], index) }) { open[match].append(index) } else { open.append([index]) }
         }
         return newestFirst((done + open.filter { $0.count > 1 }).map { set in
             Lookalikes(kind: .takes, photos: set.map { shots[$0].id }, copies: [], first: shots[set[0]].date, last: shots[set[set.count - 1]].date)
