@@ -49,13 +49,22 @@ struct PhotoButton: View {
         ZStack(alignment: .bottomTrailing) {
             Color.paper.opacity(isPicked ? 0.35 : 0)
             if isPicked { RoundedRectangle(cornerRadius: corner).strokeBorder(Color.ink, lineWidth: 3) }
-            // It has to show on any photo, snow and night alike.
-            Circle().fill(isPicked ? Color.ink : .black.opacity(0.28))
-                .overlay { Circle().strokeBorder(isPicked ? Color.paper : .white, lineWidth: 1.5) }
-                .overlay { if isPicked { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.paper) } }
-                .frame(width: 24, height: 24)
-                .padding(8)
+            PickMark(isPicked: isPicked)
         }
+    }
+}
+
+/// The circle in the corner of a photo that can be selected. It has to show on any photo, snow and night alike.
+struct PickMark: View {
+    var isPicked: Bool
+
+    var body: some View {
+        Circle().fill(isPicked ? Color.ink : .black.opacity(0.28))
+            .overlay { Circle().strokeBorder(isPicked ? Color.paper : .white, lineWidth: 1.5) }
+            .overlay { if isPicked { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.paper) } }
+            .frame(width: 24, height: 24)
+            .padding(8)
+            .accessibilityHidden(true)
     }
 }
 

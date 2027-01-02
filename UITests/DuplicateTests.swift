@@ -77,6 +77,52 @@ final class DuplicateTests: XCTestCase {
         snap(app, "4 the album")
     }
 
+    func testSelectingThemAll() {
+        let app = XCUIApplication()
+        app.start()
+        openDuplicates(app)
+        // The spare copies start out selected.
+        let copies = app.buttons["select all copies"], takes = app.buttons["select all takes"], bottom = app.buttons["set aside"]
+        app.reach(copies, above: bottom)
+        XCTAssertEqual(copies.label, "Select none")
+        copies.tap()
+        XCTAssertTrue(bottom.waitForNonExistence(timeout: 10), "Nothing's selected, so there's nothing to put in an album")
+        XCTAssertEqual(copies.label, "Select all 2")
+        copies.tap()
+        XCTAssertEqual(marked(app), 2)
+        XCTAssertEqual(copies.label, "Select none")
+
+        // Three takes of one shot. One stays. The black and white portrait is pale enough to be a page, so it isn't one of these.
+        app.reach(takes, above: bottom)
+        XCTAssertEqual(takes.label, "Select all 2")
+        takes.tap()
+        XCTAssertEqual(marked(app), 4)
+        XCTAssertEqual(takes.label, "Select none")
+        snap(app, "8 selected")
+        // A set that's being kept isn't part of it, and it was the only one here.
+        let keep = app.buttons.matching(NSPredicate(format: "identifier == 'keep all' AND label == 'Keep all 3'")).firstMatch
+        app.reach(keep, above: bottom)
+        keep.tap()
+        XCTAssertTrue(app.buttons["ask again"].waitForExistence(timeout: 20))
+        XCTAssertEqual(marked(app), 2)
+        XCTAssertFalse(takes.exists)
+        app.buttons["ask again"].tap()
+        XCTAssertTrue(app.buttons["ask again"].waitForNonExistence(timeout: 20))
+        for _ in 0..<4 where !takes.isHittable { app.swipeDown(velocity: .slow) }
+        XCTAssertEqual(takes.label, "Select all 2")
+        takes.tap()
+        XCTAssertEqual(marked(app), 4)
+
+        bottom.tap()
+        let outcome = app.staticTexts["outcome"]
+        XCTAssertTrue(outcome.waitForExistence(timeout: 30))
+        XCTAssertTrue(outcome.label.hasPrefix("4 extras are in an album called Extras."), outcome.label)
+        XCTAssertTrue(bottom.waitForNonExistence(timeout: 20))
+        XCTAssertEqual(app.buttons.matching(identifier: "lookalike").count, 2, "Only the portrait and its black and white version are left")
+        XCTAssertFalse(app.buttons["select all pages"].exists, "With one to select, a tap on it is quicker")
+        snap(app, "9 left")
+    }
+
     func testKeepingAndChoosingBetweenTakes() {
         let app = XCUIApplication()
         app.start()

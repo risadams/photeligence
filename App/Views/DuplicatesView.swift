@@ -11,7 +11,7 @@ struct DuplicatesView: View {
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var height
     #endif
-    /// The extras in each set, where the owner has changed what was marked.
+    /// The extras in each set, where the owner has changed what was selected.
     @State private var chosen: [String: Set<String>] = [:]
     @State private var isWorking = false
 
@@ -34,8 +34,9 @@ struct DuplicatesView: View {
                     Text(nothing)
                         .foregroundStyle(Color.inkMute).accessibilityIdentifier("no duplicates")
                 }
-                section("The same photo, more than once", "I've marked the spare copies and kept the best one. \(tap) a photo to change that.", library.lookalikes.filter(\.isMarked))
-                section("Nearly the same", "You'd know better than me which of these is the good one, so nothing's marked. \(tap) the ones you don't need.", library.lookalikes.filter { !$0.isMarked })
+                section("The same photo, more than once", "I've selected the spare copies and kept the best one. \(tap) a photo to change that.", "copies", library.lookalikes.filter(\.isMarked))
+                section("Nearly the same", "You'd know better than me which of these is the good one. \(tap) the ones you don't need, or select them all and I'll keep a favorite or the biggest from each set.", "takes", library.lookalikes.filter { !$0.isMarked && !$0.isText })
+                section("Check these for words", "Two screenshots or two letters can look alike and say different things, and I'd miss it. A pale photo can end up here too.", "pages", library.lookalikes.filter { !$0.isMarked && $0.isText })
             }
             .frame(maxWidth: 1100, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -78,12 +79,19 @@ struct DuplicatesView: View {
 
     // MARK: Sets
 
-    @ViewBuilder private func section(_ title: String, _ note: String, _ sets: [Lookalikes]) -> some View {
+    @ViewBuilder private func section(_ title: String, _ note: String, _ name: String, _ sets: [Lookalikes]) -> some View {
         if !sets.isEmpty {
+            let open = sets.filter { !library.isKept($0) }, most = open.map { (set: $0.id, extras: $0.lettingGoOfMost(extras(in: $0), library.duplicates.facts)) }
+            let all = most.reduce(0) { $0 + $1.extras.count }, isAll = all == open.reduce(0) { $0 + extras(in: $1).count }
             VStack(alignment: .leading, spacing: 4) {
                 Color.paperEdge.frame(height: 1).padding(.bottom, 14)
                 Text(title).font(.title).accessibilityAddTraits(.isHeader)
                 Text(note).foregroundStyle(Color.inkSoft)
+                // One is quicker to tap.
+                if all > 1 {
+                    Button(isAll ? "Select none" : "Select all \(all.formatted())") { for (set, extras) in most { chosen[set] = isAll ? [] : extras } }
+                        .buttonStyle(.quiet).disabled(isWorking).accessibilityIdentifier("select all \(name)")
+                }
             }
             .fixedSize(horizontal: false, vertical: true)
             ForEach(sets) { row($0) }
@@ -107,7 +115,7 @@ struct DuplicatesView: View {
                 .buttonStyle(.quiet).fixedSize().accessibilityIdentifier(isKept ? "ask again" : "keep all")
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: smallest, maximum: 260), spacing: 10, alignment: .top)], alignment: .leading, spacing: 14) {
-                ForEach(set.photos, id: \.self) { photo in tile(photo, in: set, isExtra: extras.contains(photo)) }
+                ForEach(set.photos, id: \.self) { photo in tile(photo, in: set, isExtra: extras.contains(photo), isKept: isKept) }
             }
         }
         .disabled(isWorking)
@@ -115,7 +123,7 @@ struct DuplicatesView: View {
         .accessibilityIdentifier("set")
     }
 
-    private func tile(_ photo: String, in set: Lookalikes, isExtra: Bool) -> some View {
+    private func tile(_ photo: String, in set: Lookalikes, isExtra: Bool, isKept: Bool) -> some View {
         let facts = library.duplicates.facts[photo]
         // The whole photo, because what's different may be at its edge.
         let shape = facts.map { min(2, max(0.56, Double($0.width) / Double(max(1, $0.height)))) } ?? 4 / 3
@@ -125,6 +133,7 @@ struct DuplicatesView: View {
                     .opacity(isExtra ? 0.28 : 1)
                     .overlay { if isExtra { Text("extra").font(.hand) } }
                     .aspectRatio(shape, contentMode: .fit)
+                    .overlay(alignment: .bottomTrailing) { if !isKept { PickMark(isPicked: isExtra) } }
                     .clipShape(.rect(cornerRadius: 6))
                 VStack(alignment: .leading, spacing: 1) {
                     if let facts { Text(verbatim: "\(facts.width) × \(facts.height)") }
@@ -139,7 +148,7 @@ struct DuplicatesView: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel((library.taken[photo].map { "Photo from \($0.formatted(date: .long, time: .shortened))" } ?? "Photo") + (notes(photo, facts, in: set).map { ", \($0)" } ?? ""))
         .accessibilityValue(isExtra ? "Extra" : "Keeping")
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(isExtra ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("lookalike")
     }
 
@@ -221,7 +230,7 @@ extension Lookalikes {
     /// How they come to be alike.
     var story: String {
         let apart = last.timeIntervalSince(first)
-        if isText, hasCopies { return "They look the same to me, but I'd miss a changed word." }
+        if isText, hasCopies { return photos.count == 2 ? "Two that look the same." : "\(photos.count.formatted()) that look the same." }
         if copies.contains(where: { $0.count == photos.count }) { return photos.count == 2 ? "Saved twice." : "Saved \(photos.count.formatted()) times." }
         if hasCopies { return "Some are copies, and some are nearly the same." }
         // Longer than takes can be apart, so the same picture with something done to it.

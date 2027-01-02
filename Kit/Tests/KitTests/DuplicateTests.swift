@@ -172,6 +172,21 @@ private func page(_ word: Int, width: Int = 600, height: Int = 800, bubbles: Boo
     #expect(all.lettingGo(of: ["big", "small", "tiny"], [:]).count == 2, "Even when nothing's known about them")
 }
 
+@Test func selectingThemAllLeavesOne() {
+    typealias Facts = Lookalikes.Facts
+    let same = Facts(width: 4032, height: 3024), favorite = Facts(width: 1600, height: 1200, isFavorite: true)
+    let takes = Lookalikes(photos: ["a", "b", "c"], copies: [], first: start, last: start)
+    let alike = ["a": same, "b": same, "c": same]
+    #expect(takes.lettingGoOfMost([], alike) == ["b", "c"], "With nothing between them, the first stays")
+    #expect(takes.lettingGoOfMost(["a"], alike) == ["a", "c"], "Nothing that was chosen is taken back")
+    #expect(takes.lettingGoOfMost(["a", "b"], alike) == ["a", "b"], "The owner already picked the one to keep")
+    #expect(takes.lettingGoOfMost(["a", "b", "c"], alike) == ["b", "c"])
+    #expect(takes.lettingGoOfMost([], ["a": same, "b": favorite, "c": same]) == ["a", "c"], "The favorite stays")
+    #expect(takes.lettingGoOfMost([], ["a": same, "b": favorite, "c": favorite]) == ["a"], "So do two of them")
+    #expect(takes.lettingGoOfMost(["b"], ["a": same, "b": favorite, "c": same]) == ["b", "c"], "Unless the owner chose one")
+    #expect(takes.lettingGoOfMost([], [:]) == [], "It could be a favorite, for all it knows")
+}
+
 @Test func deletingOnlyTheAlbumBringsTheDuplicatesBack() {
     let said = Decision(proposal: Decision.extras, kind: .extras, title: "Extras", album: "album", offered: ["a", "b", "c", "d"], added: ["b"], date: start)
     #expect(said.withoutAlbum.offered == ["a", "c", "d"], "c and d were kept, and that still stands")

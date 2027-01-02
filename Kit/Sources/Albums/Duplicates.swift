@@ -62,6 +62,13 @@ public struct Lookalikes: Identifiable, Sendable, Equatable {
         return going
     }
 
+    /// As many as can go at once, for "Select all". What's chosen already stays chosen, so if the owner has picked the one to keep,
+    /// that's the one that's kept. Never adds a favorite.
+    public func lettingGoOfMost(_ chosen: Set<String>, _ facts: [String: Facts]) -> Set<String> {
+        let going = lettingGo(of: chosen, facts), rest = photos.filter { !going.contains($0) }, stays = Self.best(of: rest, facts)
+        return going.union(rest.filter { $0 != stays && facts[$0]?.isFavorite == false })
+    }
+
     /// The one to keep: a favorite, or else the biggest, or else the one with the most to lose. With nothing between them, the first.
     public static func best(of photos: [String], _ facts: [String: Facts]) -> String? {
         // Sizes that are close count as equal, or a few pixels would beat an album.
